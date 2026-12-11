@@ -1,0 +1,66 @@
+name: Merge validated Dependabot updates
+on:
+  workflow_run:
+    workflows: [Goliat - CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-merge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.repository == 'danieljsaldana/goliat-cloud-inventory' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Merge the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          PR_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          candidate=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=main -f "head=${GITHUB_REPOSITORY_OWNER}:$PR_BRANCH" \
+            --jq '.[] | select(.user.login == "dependabot[bot]" and .draft == false) | [.number, .head.repo.full_name, .head.sha] | @tsv')
+          read -r number repo revision <<< "$candidate"
+          if [[ ! "$number" =~ ^[0-9]+$ || "$repo" != "$GITHUB_REPOSITORY" || "$revision" != "$PR_SHA" ]]; then
+            exit 0
+          fi
+
+          for workflow in dashboard-check.yml; do
+            result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f event=pull_request -f "branch=$PR_BRANCH" -f "head_sha=$PR_SHA" -F per_page=1 \
+              --jq '.workflow_runs[0].conclusion // ""')
+            if [[ "$result" != success ]]; then
+              echo "Waiting for a successful $workflow run on the current revision."
+              exit 0
+            fi
+          done
+
+          state=$(gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json mergeStateStatus --jq '.mergeStateStatus')
+          if [[ "$state" != CLEAN ]]; then
+            echo "GitHub merge state: $state"
+            exit 0
+          fi
+
+          result=$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" \
+            -f "sha=$PR_SHA" -f merge_method=squash --jq '.merged')
+          [[ "$result" == true ]]
+
+          for workflow in dashboard-check.yml; do
+            gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main
+          done
