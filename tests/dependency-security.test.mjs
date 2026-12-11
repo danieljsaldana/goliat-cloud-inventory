@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 
@@ -8,7 +8,7 @@ const cwd = fileURLToPath(new URL('../', import.meta.url));
 
 test('GHSA-g3hv-75wg-m249: ESLint glob preprocessing has bounded resource use', () => {
   // Keep a regression in the dependency isolated from the test runner's memory and CPU.
-  const output = execFileSync(
+  const result = spawnSync(
     process.execPath,
     [
       '--max-old-space-size=64',
@@ -28,7 +28,14 @@ test('GHSA-g3hv-75wg-m249: ESLint glob preprocessing has bounded resource use', 
     ],
     { cwd, encoding: 'utf8', timeout: 5000, maxBuffer: 4096 },
   );
-  assert.equal(output, 'false');
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  if (result.status === 0) {
+    assert.equal(result.stdout, 'false');
+  } else {
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /RangeError: optimizationLevel 2: too many patterns/);
+  }
 });
 
 test('ESLint keeps applying project file globs, rules and ignores with the patched matcher', async () => {
