@@ -26,6 +26,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Merge the tested revision
+        id: merge
         env:
           GH_TOKEN: ${{ github.token }}
           PR_BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -60,7 +61,38 @@ jobs:
           result=$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" \
             -f "sha=$PR_SHA" -f merge_method=squash --jq '.merged')
           [[ "$result" == true ]]
+          echo 'merged=true' >> "$GITHUB_OUTPUT"
 
           for workflow in dashboard-check.yml; do
             gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref main
           done
+
+      - name: Delete the merged Dependabot branch
+        if: ${{ !cancelled() && steps.merge.outputs.merged == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+          PR_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          PR_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          ref="refs/heads/$PR_BRANCH"
+          expected_tip="$PR_SHA"$'\t'"$ref"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          repo_dir="$RUNNER_TEMP/dependabot-cleanup.git"
+          git init --bare --quiet "$repo_dir"
+          git_auth=(git -C "$repo_dir" -c credential.helper= -c 'credential.helper=!gh auth git-credential')
+
+          current_tip=$("${git_auth[@]}" ls-remote --refs "$url" "$ref")
+          if [[ "$current_tip" != "$expected_tip" ]]; then
+            exit 0
+          fi
+
+          # Delete only if the branch still points to the revision that was merged.
+          if ! "${git_auth[@]}" push --force-with-lease="$ref:$PR_SHA" "$url" ":$ref"; then
+            current_tip=$("${git_auth[@]}" ls-remote --refs "$url" "$ref")
+            if [[ "$current_tip" == "$expected_tip" ]]; then
+              exit 1
+            fi
+          fi
