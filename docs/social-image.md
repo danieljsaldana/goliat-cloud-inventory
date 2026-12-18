@@ -39,12 +39,18 @@ imagen PNG absoluta, dimensiones y texto alternativo. Twitter utiliza `summary_l
 La tarjeta usa textos públicos en inglés, como el README principal; cambiar el idioma de la
 demo no cambia la tarjeta que leen los rastreadores.
 
-`npm run build:site` copia la portada maestra de `public/social/cloud-inventory.png`
-a `site/assets/cloud-inventory.png`. La copia se ignora en Git y el workflow de Pages
-se ejecuta también cuando cambia la imagen maestra. Las pruebas de la portada verifican los
-metadatos sin JavaScript, la ruta de la imagen y sus dimensiones reales.
+La web de producto tiene una tarjeta de 1200 × 630 con cifras de la demo, independiente
+de la portada que utilizan las instalaciones de la aplicación. Para actualizarla,
+edita `site/assets/social-card.svg` y `site/assets/favicon.svg`. Tras instalar las
+dependencias del repositorio y Chromium para Playwright, ejecuta los siguientes comandos.
 
-La tarjeta solo podrá recuperarse desde redes sociales cuando la web y la imagen estén
-publicadas en `https://danieljsaldana.github.io/goliat-cloud-inventory/`. El entorno
-`github-pages` es el destino de despliegue del workflow; crearlo no activa ni publica el sitio
-por sí solo. Configura Pages con **Source: GitHub Actions** y ejecuta el workflow tras subir los archivos.
+```bash
+node scripts/render-site-brand.mjs
+npm run build:site
+npm run test:site
+```
+
+Guarda los SVG, los PNG generados y `site/index.html` en el mismo cambio. El renderizado usa las
+fuentes locales. La compilación añade a cada URL una versión calculada a partir del contenido
+y conserva `assets/cloud-inventory.png` para los enlaces antiguos. Las pruebas comprueban
+Open Graph, Twitter y los iconos sin JavaScript y validan las dimensiones de los PNG.

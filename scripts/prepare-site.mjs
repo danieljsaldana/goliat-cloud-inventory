@@ -9,16 +9,28 @@ import spanish from '../src/core/i18n/locales/es.js';
 import { inventoryTagKeys } from '../src/features/administration/utils/inventoryTagKeys.js';
 
 const assets = new URL('../site/assets/', import.meta.url);
-const githubRevision = createHash('sha256')
-  .update(await readFile(new URL('../site/github.js', import.meta.url)))
-  .digest('hex')
-  .slice(0, 12);
 const indexPath = new URL('../site/index.html', import.meta.url);
 const index = await readFile(indexPath, 'utf8');
-const versionedIndex = index.replace(
-  /from '\.\/github\.js(?:\?v=[a-f0-9]+)?'/u,
-  `from './github.js?v=${githubRevision}'`,
+const filesToVersion = [
+  'github.js',
+  'assets/social-card.png',
+  'assets/favicon.svg',
+  'assets/favicon-32.png',
+  'assets/apple-touch-icon.png',
+  'assets/forge.svg',
+  'assets/nexus.svg',
+  'assets/harbor.svg',
+];
+const revisions = await Promise.all(
+  filesToVersion.map(async (file) => {
+    const bytes = await readFile(new URL(file, indexPath));
+    return [file, createHash('sha256').update(bytes).digest('hex').slice(0, 12)];
+  }),
 );
+const versionedIndex = revisions.reduce((html, [file, revision]) => {
+  const pattern = new RegExp(file.replace('.', '[.]') + `(?:[?]v=[a-f0-9]+)?(?=["'])`, 'gu');
+  return html.replace(pattern, file + '?v=' + revision);
+}, index);
 if (versionedIndex !== index) await writeFile(indexPath, versionedIndex);
 for (const name of ['LICENSE', 'NOTICE', 'LICENSING.md']) {
   await copyFile(
@@ -29,10 +41,8 @@ for (const name of ['LICENSE', 'NOTICE', 'LICENSING.md']) {
 await mkdir(assets, { recursive: true });
 await mkdir(new URL('pagination/utils/', assets), { recursive: true });
 await mkdir(new URL('admin/', assets), { recursive: true });
-await copyFile(
-  new URL('../public/social/cloud-inventory.png', import.meta.url),
-  new URL('cloud-inventory.png', assets),
-);
+// Preserve the original social URL for previously shared links.
+await copyFile(new URL('social-card.png', assets), new URL('cloud-inventory.png', assets));
 for (const name of ['architecture', 'azure-deployment']) {
   await copyFile(new URL(`../docs/${name}.html`, import.meta.url), new URL(`${name}.html`, assets));
 }
