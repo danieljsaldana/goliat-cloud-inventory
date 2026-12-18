@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { readFile, readdir, mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -743,24 +744,32 @@ test('la tarjeta social incluye imagen y metadatos estáticos sin JavaScript', a
     userAgent: 'Twitterbot/1.0',
   });
   const publicUrl = 'https://danieljsaldana.github.io/goliat-cloud-inventory/';
-  const imageUrl = `${publicUrl}assets/cloud-inventory.png`;
-  const title = 'Goliat — Cloud Inventory';
-  const description = 'Your Azure, in perspective. Inventory and FinOps for noncommercial use.';
-  const alt = 'Goliat - Cloud Inventory logo and an illustration of Azure cloud resources.';
+  async function versionedAsset(file) {
+    const bytes = await readFile(new URL('../site/assets/' + file, import.meta.url));
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    return 'assets/' + file + '?v=' + hash;
+  }
+  const imageUrl = publicUrl + (await versionedAsset('social-card.png'));
+  const title = 'Goliat Cloud Inventory · Azure inventory and FinOps';
+  const description =
+    'Explore Azure resources, costs and missing tags across subscriptions with an interactive demo for noncommercial use.';
+  const alt =
+    'Goliat Cloud Inventory demo with 214 Azure resources, 3 subscriptions and 95% tag coverage.';
   try {
     await page.goto(state.url);
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', publicUrl);
     for (const [property, content] of Object.entries({
       'og:type': 'website',
-      'og:site_name': 'Goliat - Cloud Inventory',
+      'og:site_name': 'Goliat Cloud Inventory',
       'og:url': publicUrl,
       'og:locale': 'en_US',
       'og:title': title,
       'og:description': description,
       'og:image': imageUrl,
+      'og:image:secure_url': imageUrl,
       'og:image:type': 'image/png',
-      'og:image:width': '1730',
-      'og:image:height': '909',
+      'og:image:width': '1200',
+      'og:image:height': '630',
       'og:image:alt': alt,
     })) {
       const meta = page.locator(`head meta[property="${property}"]`);
@@ -783,12 +792,30 @@ test('la tarjeta social incluye imagen y metadatos estáticos sin JavaScript', a
     assert.equal(response.headers()['content-type'], 'image/png');
     const bytes = await response.body();
     assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.equal(bytes.readUInt32BE(16), 1730);
-    assert.equal(bytes.readUInt32BE(20), 909);
+    assert.equal(bytes.readUInt32BE(16), 1200);
+    assert.equal(bytes.readUInt32BE(20), 630);
     assert.deepEqual(
       bytes,
-      await readFile(new URL('../public/social/cloud-inventory.png', import.meta.url)),
+      await readFile(new URL('../site/assets/social-card.png', import.meta.url)),
     );
+    await expect(page.locator('head link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute(
+      'href',
+      await versionedAsset('favicon.svg'),
+    );
+    for (const [file, rel, size] of [
+      ['favicon-32.png', 'icon', 32],
+      ['apple-touch-icon.png', 'apple-touch-icon', 180],
+    ]) {
+      const url = await versionedAsset(file);
+      await expect(
+        page.locator(`head link[rel="${rel}"][sizes="${size}x${size}"]`),
+      ).toHaveAttribute('href', url);
+      const response = await page.request.get(new URL(url, state.url).href);
+      assert.equal(response.status(), 200);
+      const image = await response.body();
+      assert.equal(image.readUInt32BE(16), size);
+      assert.equal(image.readUInt32BE(20), size);
+    }
   } finally {
     await page.close();
   }

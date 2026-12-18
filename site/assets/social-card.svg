@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title" font-family="DM Sans, Arial, sans-serif">
+<title id="title">Goliat Cloud Inventory · Your Azure inventory.</title>
+<defs>
+  <linearGradient id="tint" x1="0" x2="1" y1=".4" y2=".6"><stop stop-color="#fff" offset=".25"/><stop stop-color="#baf7e7" offset="1"/></linearGradient>
+  <linearGradient id="ink" x1="0" x2="1" y1="0" y2="0.5"><stop stop-color="#007e65"/><stop offset="1" stop-color="#0069b8"/></linearGradient>
+  <linearGradient id="card" x2=".8" y2="1"><stop stop-color="#11374c"/><stop offset="1" stop-color="#0a2637"/></linearGradient>
+  <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#abe0ff" opacity=".14"/></pattern>
+</defs>
+<rect x="-40" y="-5" width="1280" height="640" rx="0" fill="url(#tint)"/>
+<g opacity=".18">
+<path d="M250 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M500 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="23" r="4" fill="#079a8b"/>
+<path d="M360 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M610 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="86.5" r="4" fill="#079a8b"/>
+<path d="M470 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M720 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="150" r="4" fill="#079a8b"/>
+<path d="M580 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M830 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="213.5" r="4" fill="#079a8b"/>
+<path d="M690 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M940 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="277" r="4" fill="#079a8b"/>
+<path d="M800 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1050 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="340.5" r="4" fill="#079a8b"/>
+<path d="M910 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1160 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="404" r="4" fill="#079a8b"/>
+<path d="M1020 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1270 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="467.5" r="4" fill="#079a8b"/>
+<path d="M1130 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1380 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="531" r="4" fill="#079a8b"/>
+<path d="M1240 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1490 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="594.5" r="4" fill="#079a8b"/>
+<path d="M1350 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1600 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="658" r="4" fill="#079a8b"/>
+<path d="M1460 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1710 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="721.5" r="4" fill="#079a8b"/>
+<path d="M1570 676l820-474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1820 -46l820 474" stroke="#079a8b" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1160" cy="785" r="4" fill="#079a8b"/>
+</g>
+<g transform="translate(62 78) scale(1.35)">
+  <rect width="40" height="40" rx="11" fill="#006f65"/>
+  <g transform="translate(4 4) scale(.5)">
+    <path d="M16 39h-2a10 10 0 0 1-1-20 16 16 0 0 1 31-3 12 12 0 0 1 6 23h-2" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round"/>
+    <path d="m32 27 12 7-12 7-12-7z" fill="#fff"/>
+    <path d="M20 34v13l12 7V41z" fill="#89f6dc"/>
+    <path d="M44 34v13l-12 7V41z" fill="#4dd8e1"/>
+  </g>
+</g>
+<text x="132" y="116" fill="#0c2e43" font-size="32" font-weight="700" letter-spacing="-1.25">Goliat <tspan fill="#006f65">Cloud Inventory</tspan></text>
+<path d="M64 206h30" stroke="#006f65" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="108" y="212" fill="#006f65" font-size="17.5" font-weight="700" letter-spacing="2.1">INVENTORY &amp; FINOPS</text>
+<text x="58" y="304" fill="#0c2e43" font-size="80" font-weight="700" letter-spacing="-3.85">Your Azure</text>
+<text x="57" y="396" fill="url(#ink)" font-size="91" font-weight="700" letter-spacing="-4.7">inventory.</text>
+<text x="64" y="481" fill="#38566f" font-size="27" font-weight="500" letter-spacing="-0.48">Track resources, costs and missing</text>
+<text x="64" y="519" fill="#38566f" font-size="27" font-weight="500" letter-spacing="-0.48">tags across your subscriptions.</text>
+<rect x="637" y="90" width="506" height="472" rx="30" fill="#0c2e43" opacity=".07"/>
+<rect x="631" y="80" width="518" height="472" rx="28" fill="#0c2e43" opacity=".05"/>
+<rect x="633" y="74" width="514" height="478" rx="26" fill="url(#card)"/>
+<rect x="633" y="74" width="514" height="478" rx="26" fill="url(#grid)"/>
+<path d="M3 3v18h18M6 15l4-5 5 3 6-8" stroke="#52e3ca" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(664 103) scale(1.15)"/>
+<text x="705" y="126" fill="#fff" font-size="26" font-weight="700" letter-spacing="-0.7">Azure overview</text>
+<text x="1115" y="124" fill="#52e3ca" font-size="17" font-weight="700" letter-spacing="1.4" text-anchor="end">DEMO</text>
+<path d="M634 152h512" stroke="#37556b" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M773.48 201.01A87 87 0 1 1 765.82 374.78" fill="none" stroke="#38dcc1" stroke-width="25"/>
+<circle cx="905" cy="201" r="6" fill="#38dcc1"/>
+<text x="922" y="208" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Compute</text>
+<text x="1111" y="208" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">110</text>
+<path d="M902 221h209" stroke="#355364" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M762.87 374.52A87 87 0 0 1 701.14 338.47" fill="none" stroke="#52b7ff" stroke-width="25"/>
+<circle cx="905" cy="245" r="6" fill="#52b7ff"/>
+<text x="922" y="252" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Network</text>
+<text x="1111" y="252" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">30</text>
+<path d="M902 265h209" stroke="#355364" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M699.46 336.03A87 87 0 0 1 689.56 315.80" fill="none" stroke="#b8a4ff" stroke-width="25"/>
+<circle cx="905" cy="289" r="6" fill="#b8a4ff"/>
+<text x="922" y="296" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Web</text>
+<text x="1111" y="296" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">10</text>
+<path d="M902 309h209" stroke="#355364" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M688.66 312.99A87 87 0 0 1 685.62 298.39" fill="none" stroke="#ffc56b" stroke-width="25"/>
+<circle cx="905" cy="333" r="6" fill="#ffc56b"/>
+<text x="922" y="340" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Insights</text>
+<text x="1111" y="340" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">7</text>
+<path d="M902 353h209" stroke="#355364" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M685.32 295.45A87 87 0 0 1 770.52 201.01" fill="none" stroke="#7594aa" stroke-width="25"/>
+<circle cx="905" cy="377" r="6" fill="#7594aa"/>
+<text x="922" y="384" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Other</text>
+<text x="1111" y="384" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">57</text>
+<text x="772" y="293" fill="#fff" font-size="46" font-weight="700" letter-spacing="-1.6" text-anchor="middle">214</text>
+<text x="772" y="321" fill="#d2e8f4" font-size="17" font-weight="500" text-anchor="middle">Resources</text>
+<rect x="657" y="428" width="150" height="96" rx="12" fill="#103146" stroke="#37586d"/>
+<path d="M12 3 2 8l10 5 10-5ZM2 12l10 5 10-5M2 16l10 5 10-5" stroke="#52e3ca" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(672 448) scale(0.92)"/>
+<text x="705" y="469" fill="#fff" font-size="28" font-weight="700" letter-spacing="-1">3</text>
+<text x="672" y="502" fill="#c7e4f6" font-size="17" font-weight="500" letter-spacing="-0.25">Subscriptions</text>
+<rect x="815" y="428" width="150" height="96" rx="12" fill="#103146" stroke="#37586d"/>
+<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10m-4.5-17 9 5" stroke="#52e3ca" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(830 448) scale(0.92)"/>
+<text x="863" y="469" fill="#fff" font-size="28" font-weight="700" letter-spacing="-1">35</text>
+<text x="830" y="502" fill="#c7e4f6" font-size="17" font-weight="500" letter-spacing="-0.25">Providers</text>
+<rect x="973" y="428" width="150" height="96" rx="12" fill="#103146" stroke="#37586d"/>
+<path d="M3 4v8l9 9 9-9-9-9H4zM8 8h.01" stroke="#52e3ca" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(988 448) scale(0.92)"/>
+<text x="1021" y="469" fill="#fff" font-size="28" font-weight="700" letter-spacing="-1">95%</text>
+<text x="988" y="502" fill="#c7e4f6" font-size="17" font-weight="500" letter-spacing="-0.25">Tagged</text>
+</svg>

@@ -9,41 +9,51 @@
       content="Meet Goliat: a source-available Azure inventory and FinOps dashboard for noncommercial use. Explore your resources, understand your costs, and keep control of your infrastructure."
     />
     <meta name="theme-color" content="#006f65" />
-    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=fc4a43df5971" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="assets/favicon.svg?v=9f0bb933457a" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="assets/apple-touch-icon.png?v=8d546e871b7f"
+    />
     <link rel="canonical" href="https://danieljsaldana.github.io/goliat-cloud-inventory/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Goliat - Cloud Inventory" />
+    <meta property="og:site_name" content="Goliat Cloud Inventory" />
     <meta property="og:url" content="https://danieljsaldana.github.io/goliat-cloud-inventory/" />
     <meta property="og:locale" content="en_US" />
-    <meta property="og:title" content="Goliat — Cloud Inventory" />
+    <meta property="og:title" content="Goliat Cloud Inventory · Azure inventory and FinOps" />
     <meta
       property="og:description"
-      content="Your Azure, in perspective. Inventory and FinOps for noncommercial use."
+      content="Explore Azure resources, costs and missing tags across subscriptions with an interactive demo for noncommercial use."
     />
     <meta
       property="og:image"
-      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/cloud-inventory.png"
+      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=ff4620114294"
+    />
+    <meta
+      property="og:image:secure_url"
+      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=ff4620114294"
     />
     <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1730" />
-    <meta property="og:image:height" content="909" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Goliat - Cloud Inventory logo and an illustration of Azure cloud resources."
+      content="Goliat Cloud Inventory demo with 214 Azure resources, 3 subscriptions and 95% tag coverage."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Goliat — Cloud Inventory" />
+    <meta name="twitter:title" content="Goliat Cloud Inventory · Azure inventory and FinOps" />
     <meta
       name="twitter:description"
-      content="Your Azure, in perspective. Inventory and FinOps for noncommercial use."
+      content="Explore Azure resources, costs and missing tags across subscriptions with an interactive demo for noncommercial use."
     />
     <meta
       name="twitter:image"
-      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/cloud-inventory.png"
+      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=ff4620114294"
     />
     <meta
       name="twitter:image:alt"
-      content="Goliat - Cloud Inventory logo and an illustration of Azure cloud resources."
+      content="Goliat Cloud Inventory demo with 214 Azure resources, 3 subscriptions and 95% tag coverage."
     />
     <style>
       @font-face {
@@ -211,8 +221,6 @@
         line-height: 1;
         white-space: nowrap;
       }
-      .brand svg,
-      .footer-brand svg,
       .brand b {
         color: var(--teal);
       }
@@ -797,7 +805,7 @@
           font-size: 1.06rem;
           gap: 7px;
         }
-        .brand svg {
+        .brand img {
           width: 33px;
           height: 33px;
         }
@@ -976,7 +984,7 @@
         }
       }
       @media (max-width: 355px) {
-        .brand svg {
+        .brand img {
           width: 27px;
           height: 27px;
         }
@@ -2272,21 +2280,6 @@
   <body>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <symbol id="i-inventory-brand" viewBox="0 0 40 40">
-          <rect width="40" height="40" rx="11" fill="currentColor" />
-          <g transform="translate(4 4) scale(.5)">
-            <path
-              d="M16 39h-2a10 10 0 0 1-1-20 16 16 0 0 1 31-3 12 12 0 0 1 6 23h-2"
-              fill="none"
-              stroke="#fff"
-              stroke-width="4.3"
-              stroke-linecap="round"
-            />
-            <path d="m32 27 12 7-12 7-12-7z" fill="#fff" />
-            <path d="M20 34v13l12 7V41z" fill="#89f6dc" />
-            <path d="M44 34v13l-12 7V41z" fill="#4dd8e1" />
-          </g>
-        </symbol>
         <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></symbol>
         <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
         <symbol id="i-refresh" viewBox="0 0 24 24">
@@ -2381,7 +2374,7 @@
     <header class="site-header">
       <div class="container header-inner">
         <a class="brand" href="#main" aria-label="Goliat Cloud Inventory">
-          <svg aria-hidden="true" width="38" height="38"><use href="#i-inventory-brand" /></svg>
+          <img src="assets/favicon.svg?v=9f0bb933457a" width="38" height="38" alt="" />
           <span>Goliat <b>Cloud Inventory</b></span>
         </a>
         <nav id="navigation" class="top-nav" aria-label="Navigation">
@@ -3436,7 +3429,7 @@
             target="_blank"
             rel="noopener"
           >
-            <img src="assets/forge.svg" alt="" width="40" height="40" />
+            <img src="assets/forge.svg?v=f546309fb3a7" alt="" width="40" height="40" />
             <div>
               <h3>Goliat Forge</h3>
               <p>
@@ -3459,7 +3452,7 @@
             target="_blank"
             rel="noopener"
           >
-            <img src="assets/nexus.svg" alt="" width="40" height="40" />
+            <img src="assets/nexus.svg?v=1e7a59b38fb8" alt="" width="40" height="40" />
             <div>
               <h3>Goliat Nexus</h3>
               <p>
@@ -3482,7 +3475,7 @@
             target="_blank"
             rel="noopener"
           >
-            <img src="assets/harbor.svg" alt="" width="40" height="40" />
+            <img src="assets/harbor.svg?v=15952774743f" alt="" width="40" height="40" />
             <div>
               <h3>Goliat Harbor</h3>
               <p>
@@ -3528,8 +3521,7 @@
     <footer>
       <div class="container footer-inner">
         <div class="footer-brand">
-          <svg aria-hidden="true" width="25" height="25"><use href="#i-inventory-brand" /></svg
-          ><span
+          <img src="assets/favicon.svg?v=9f0bb933457a" width="25" height="25" alt="" /><span
             >© 2026 <a href="https://danieljsaldana.dev" rel="author">Daniel J. Saldaña</a> ·
             Goliat</span
           >
