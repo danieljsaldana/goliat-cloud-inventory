@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="800" viewBox="0 0 1120 800" fill="none">
+  <defs>
+    <pattern id="grid" width="128" height="74" patternUnits="userSpaceOnUse">
+      <path d="M0 0l128 74M128 0 0 74" stroke="#77c4bc" stroke-width=".8" opacity=".45"/>
+      <circle cx="64" cy="37" r="2" fill="#54b7af"/>
+    </pattern>
+    <g id="cube" stroke="#56aea9" stroke-linejoin="round">
+      <path d="M0 37 64 0l64 37-64 37Z" fill="#eafffb"/>
+      <path d="M0 37v74l64 37 64-37V37M64 74v74"/>
+    </g>
+  </defs>
+  <rect width="1120" height="800" fill="url(#grid)"/>
+  <g opacity=".57">
+    <use href="#cube" x="960" y="185"/><use href="#cube" x="1024" y="296"/>
+    <use href="#cube" x="64" y="555"/><use href="#cube" x="128" y="666"/><use href="#cube" x="256" y="666"/>
+    <use href="#cube" x="896" y="592"/><use href="#cube" x="1024" y="592"/>
+  </g>
+</svg>
