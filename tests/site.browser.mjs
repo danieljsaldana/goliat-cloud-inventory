@@ -57,6 +57,7 @@ before(async () => {
   ]);
   for (const name of [
     'demo.js',
+    'overview.js',
     'demo.css',
     'demo-dom.js',
     'admin-demo.js',
@@ -250,6 +251,44 @@ for (const [locale, width] of [
     }
   });
 }
+
+test('el resumen abre la misma vista de la demo y mantiene su selección al traducir', async () => {
+  const page = await createSitePage({
+    locale: 'es',
+    viewport: { width: 390, height: 900 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(state.url);
+    const overview = page.locator('.overview');
+    const value = overview.locator('.ring strong');
+    await expect(overview.locator('[data-summary="inventory"]')).toBeVisible();
+    await expect(value).toHaveText('214');
+    await overview.locator('.step-controls button').last().click();
+    await expect(overview.locator('[data-summary="finops"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await overview.locator('a').click();
+    await expect(page.locator('#finops-panel')).toBeVisible();
+    await expect(page.locator('#finops-panel [data-metric="spend"] strong')).toHaveText(
+      await value.innerText(),
+    );
+    await overview.locator('[data-summary="tags"]').click();
+    await page.locator('[data-set-lang="en"]').click();
+    await expect(overview.locator('.breakdown h3')).toHaveText('Resources by tag status');
+    await expect(value).toHaveText('95%');
+    await overview.locator('a').click();
+    await expect(page.locator('#inventory-panel [data-control="view"]')).toHaveValue('tags');
+    const productLink = page.locator('.top-nav a[href="#features"]');
+    await expect(productLink).toBeVisible();
+    await productLink.click();
+    await expect(productLink).toHaveAttribute('aria-current', 'location');
+    await expect(page.locator('#features h2')).toBeInViewport();
+  } finally {
+    await page.close();
+  }
+});
 
 test('FinOps simula costes de los recursos seleccionados, sin facturación cloud', async () => {
   const page = await createSitePage({ locale: 'es' });

@@ -231,7 +231,7 @@ function tagsText(resource) {
   return JSON.stringify(resource.tags);
 }
 
-export function createDemo(root) {
+export function createDemo(root, onLoad) {
   const state = {
     data: null,
     language: document.documentElement.lang,
@@ -1122,7 +1122,9 @@ export function createDemo(root) {
       state.failed = true;
       status.setAttribute('role', 'alert');
       render();
+      return;
     }
+    onLoad?.(state.data.resources);
   }
   void load();
   return {
@@ -1130,8 +1132,15 @@ export function createDemo(root) {
       state.language = language;
       render();
     },
-    setTab(tab) {
+    setTab(tab, view) {
       state.tab = tab;
+      if (view) {
+        state.scope = '';
+        state.month = months[0];
+        state.basis = 'actual';
+        chooseView(view);
+        return;
+      }
       state.query = '';
       state.page = 0;
       render();
