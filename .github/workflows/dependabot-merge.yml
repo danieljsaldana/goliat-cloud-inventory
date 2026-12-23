@@ -14,6 +14,8 @@ jobs:
   merge:
     if: >-
       github.repository == 'danieljsaldana/goliat-cloud-inventory' &&
+      vars.DEPENDABOT_AUTO_MERGE != 'false' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -39,6 +41,24 @@ jobs:
             --jq '.[] | select(.user.login == "dependabot[bot]" and .draft == false) | [.number, .head.repo.full_name, .head.sha] | @tsv')
           read -r number repo revision <<< "$candidate"
           if [[ ! "$number" =~ ^[0-9]+$ || "$repo" != "$GITHUB_REPOSITORY" || "$revision" != "$PR_SHA" ]]; then
+            exit 0
+          fi
+
+          count=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .commits)
+          if [[ "$count" != 1 ]]; then
+            exit 0
+          fi
+          # Fail closed for unsigned commits, mixed groups and major upgrades.
+          if ! gh api "repos/$GITHUB_REPOSITORY/commits/$PR_SHA" | jq -e '
+            .author.login == "dependabot[bot]" and .commit.verification.verified and
+            (.commit.message | split("\n") |
+              map(select(startswith("- dependency-name: "))) as $names |
+              map(select(startswith("  update-type: "))) as $types |
+              ($names | length) > 0 and ($names | length) == ($types | length) and
+              all($types[]; . == "  update-type: version-update:semver-patch" or
+                            . == "  update-type: version-update:semver-minor"))
+          ' > /dev/null; then
+            echo "Manual review required for this dependency update."
             exit 0
           fi
 
