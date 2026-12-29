@@ -74,7 +74,10 @@ download them, or create a draft release for manual review. It never publishes a
 Classify pull requests with `bug`, `enhancement`, `documentation` or `dependencies` labels
 so GitHub groups them correctly. See the [workflow guide](.github/WORKFLOWS.md).
 
-Dependency updates are proposed by Dependabot and reviewed before merging; they are not automatically merged.
+Dependabot patches and minor updates can merge after CI passes on a single signed commit.
+If `update-type` is missing, a read-only job verifies each upgrade against both revisions of the npm lockfiles.
+Major or ambiguous updates require manual review. Use `no-automerge` to hold a PR or set
+`DEPENDABOT_AUTO_MERGE=false` to pause all automatic merges.
 
 The root manifest temporarily overrides `minimatch` to `11.0.3` within ESLint's dependency tree,
 including `@eslint/config-array`, to address [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249).

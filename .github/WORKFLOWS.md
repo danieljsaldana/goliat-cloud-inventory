@@ -45,7 +45,7 @@ Las ramas fusionadas se eliminan automáticamente.
 - Los checkouts no conservan credenciales de Git.
 - Las ejecuciones de colaboradores externos requieren aprobación del mantenedor.
 - Antes de aprobar, revisa especialmente cambios en workflows, dependencias y scripts de instalación.
-- Las pull requests de Dependabot se fusionan cuando CI aprueba la revisión actual y GitHub permite integrarla en `main`.
+- Las PR de Dependabot requieren un único commit firmado, CI correcta y permiso de GitHub para integrar esa revisión en `main`. Solo se fusionan parches y versiones menores. Si falta `update-type`, se compara cada `package-lock.json` modificado con el de `main`. Los cambios ambiguos se dejan para revisión. Usa `no-automerge` para bloquear una PR o `DEPENDABOT_AUTO_MERGE=false` para pausar todas las fusiones.
 - Las ejecuciones anteriores de una misma pull request se cancelan al recibir nuevos commits.
 - Los pushes a `main` tienen grupos por commit: un cambio de documentación no cancela ni sustituye una publicación pendiente.
 
