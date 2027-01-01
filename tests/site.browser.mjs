@@ -458,7 +458,7 @@ for (const [locale, width] of [
       await tags.fill('owner,OWNER');
       await dialog.locator('button[type="submit"]').click();
       await expect(dialog.getByRole('alert')).not.toBeEmpty();
-      await tags.fill('environment, cost_center, owner');
+      await tags.fill('environment, cost_center, owner, ');
       await dialog.locator('button[type="submit"]').click();
       await expect(dialog).toBeHidden();
       await expect(metric('score')).toHaveText('49/100');
@@ -480,6 +480,18 @@ for (const [locale, width] of [
       await control('scope').selectOption({ index: 4 });
       await expect(metric('resources')).toHaveText('0');
       await expect(metric('score')).toHaveText('—');
+      await view('governance').click();
+      await expect(panel.locator('.demo-empty strong')).toHaveText(
+        /No hay comprobaciones evaluables|No checks can be evaluated/,
+      );
+      await expect(download).toBeDisabled();
+      await control('scope').selectOption('');
+      await expect(download).toBeEnabled();
+      await control('search').fill('missing-demo-resource');
+      await expect(download).toBeDisabled();
+      await control('search').clear();
+      await expect(download).toBeEnabled();
+      await view('overview').click();
       await control('scope').selectOption({ index: 5 });
       await expect(download).toBeDisabled();
       await expect(panel).toContainText(/Sin cobertura|No coverage/);

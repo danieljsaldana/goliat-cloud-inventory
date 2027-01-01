@@ -271,7 +271,10 @@ export function createInsightsDemo(data, { state, shell, render, table, metric }
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const next = parseRules({
-        requiredTags: tags.value.trim() ? tags.value.split(',') : [],
+        requiredTags: tags.value
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
         naming: naming.select.value,
         prefix: prefix.value,
         ...Object.fromEntries(checks.map((check) => [check.name, check.checked])),
@@ -483,12 +486,10 @@ export function createInsightsDemo(data, { state, shell, render, table, metric }
     ];
     if (savingsView) columns.push({ label: label('monthly'), cell: (row) => money(row.monthly) });
     const rows = entries(result);
-    table(
-      panel,
-      rows,
-      columns,
-      !state.query && !state.insightFilter ? label(`empty.${view}`) : undefined,
-    );
+    download.disabled = !rows.length;
+    const empty =
+      view === 'governance' && result.governance.score === null ? 'noChecks' : `empty.${view}`;
+    table(panel, rows, columns, !state.query && !state.insightFilter ? label(empty) : undefined);
   }
   function update() {
     const view = state.insightView;
