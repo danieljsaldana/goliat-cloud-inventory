@@ -150,7 +150,7 @@ La web tiene su propia identidad administrada con `Storage Blob Data Reader` sol
 
 ## Base de datos inicial
 
-El proyecto empieza sin datos ni historial anterior. `server/migrations/001_initial.sql` continúa vacío. Las tablas nuevas se definen en `server/schema/initial.sql`; el comando `db:init` crea únicamente ese esquema en una base vacía. Guarda su versión y SHA-256 en `inventory_schema`, permite repetir la inicialización y rechaza bases con tablas ajenas o un esquema inicial modificado.
+El proyecto empieza sin datos ni historial anterior. `server/migrations/001_initial.sql` continúa vacío. `db:init` crea el esquema de inventario definido en `server/schema/initial.sql` en una base vacía, guarda su versión y SHA-256 en `inventory_schema` y rechaza bases con tablas ajenas o un esquema inicial modificado. También prepara de forma idempotente las tablas de miembros y [reglas de Insights](../docs/insights.md). Para actualizar una base externa, ejecuta `npm run db:init` con el usuario de migraciones antes de publicar la web.
 
 El despliegue completo ejecuta `initialize-project.ps1` antes de publicar código. Autoriza temporalmente **solo la IPv4 pública de este equipo**, conecta con TLS verificado e inicializa PostgreSQL. Retira su regla de firewall al finalizar, incluso si falla. La web nunca ejecuta DDL durante el arranque o una petición. Puedes repetir este paso por separado:
 

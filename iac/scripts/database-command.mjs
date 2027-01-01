@@ -4,6 +4,7 @@ import { databaseConfig } from '../../server/config.mjs';
 import { initializeDatabase } from '../../server/database/initialize.mjs';
 import { assertSchemaReady } from '../../server/database/status.mjs';
 import { initializeMembers } from '../../server/members/initialize.mjs';
+import { initializeInsights } from '../../server/insights/initialize.mjs';
 import { MigrationError } from '../../server/database/errors.mjs';
 
 const [command, settingsPath, outputsPath] = process.argv.slice(2);
@@ -27,7 +28,10 @@ try {
     try {
       const result =
         command === 'init' ? await initializeDatabase(pool) : await assertSchemaReady(pool);
-      if (command === 'init') await initializeMembers(pool);
+      if (command === 'init') {
+        await initializeMembers(pool);
+        await initializeInsights(pool);
+      }
       console.log(
         JSON.stringify({
           ready: result.ready,

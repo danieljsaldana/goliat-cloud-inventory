@@ -1,6 +1,6 @@
 const GRAPH_PATH = '/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01';
 const GRAPH_QUERY =
-  'Resources | project id, name, type, location, resourceGroup, subscriptionId, kind, tags, sku, zones, identity, properties | order by id asc';
+  'Resources | project id, name, type, location, resourceGroup, subscriptionId, kind, tags, sku, zones, identity, managedBy, properties | order by id asc';
 const NETWORK = new Set([
   'microsoft.network/virtualnetworks',
   'microsoft.network/networksecuritygroups',

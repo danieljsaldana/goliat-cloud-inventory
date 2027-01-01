@@ -19,7 +19,11 @@ export default function AccountMenu({ access }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="account-menu py-1.5" aria-label={t('auth.account')}>
+        <Button
+          variant="outline"
+          className="account-menu py-1.5"
+          aria-label={access.name ? `${t('auth.account')}: ${access.name}` : t('auth.account')}
+        >
           <UserAvatar image={access.image} name={access.name} />
           <span className="account-name">{access.name || t('auth.account')}</span>
           <ChevronDown aria-hidden="true" />

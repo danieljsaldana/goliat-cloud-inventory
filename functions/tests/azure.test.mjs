@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { armClient } from '../src/azure/arm.mjs';
 import { collectAzure } from '../src/azure/collect.mjs';
+import { buildDocument } from '../src/inventory/build.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { SUBSCRIPTION, TENANT } from './fixture.mjs';
 
@@ -64,6 +65,37 @@ test('Resource Graph pagina sin saltos y un resultado truncado impide publicar',
         : { data: [], resultTruncated: true },
   };
   await assert.rejects(collectAzure(broken, { subscriptionIds: [SUBSCRIPTION] }), /truncó/);
+});
+
+test('Resource Graph conserva el propietario ARM del disco en el informe de discos', async () => {
+  const root = `/subscriptions/${SUBSCRIPTION}/resourceGroups/demo/providers/Microsoft.Compute`;
+  const managedBy = `${root}/virtualMachines/vm-demo`;
+  const arm = {
+    list: async () => [],
+    request: async (path, options) => {
+      if (path.startsWith('/subscriptions/'))
+        return { subscriptionId: SUBSCRIPTION, state: 'Enabled', tenantId: TENANT };
+      assert.match(options.body.query, /\bmanagedBy\b/);
+      return {
+        data: [
+          {
+            id: `${root}/disks/data`,
+            subscriptionId: SUBSCRIPTION,
+            resourceGroup: 'demo',
+            name: 'data',
+            type: 'Microsoft.Compute/disks',
+            managedBy,
+            properties: { diskState: 'Attached' },
+          },
+        ],
+      };
+    },
+  };
+  const inventory = await collectAzure(arm, { subscriptionIds: [SUBSCRIPTION] });
+  const { snapshot } = buildDocument(inventory);
+  const [disk] = snapshot.reports.find(({ id }) => id === 'managed-disks').rows;
+  assert.equal(disk.managedBy, managedBy);
+  assert.equal(disk.diskState, 'Attached');
 });
 
 test('no ignora permisos fallidos ni permite destinos o suscripciones inválidos', async () => {

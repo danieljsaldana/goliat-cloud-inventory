@@ -6,6 +6,7 @@ import ArchitecturePage from '../../features/architecture/ArchitecturePage/index
 import MembersPage from '../../features/members/MembersPage.jsx';
 import ProfilePage from '../../features/auth/ProfilePage/index.jsx';
 import FinOpsPage from '../../features/finops/FinOpsPage/index.jsx';
+import InsightsPage from '../../features/insights/InsightsPage/index.jsx';
 
 export default function RouteContent({ route, inventory, subscription, setSubscription, access }) {
   const section = route[0];
@@ -13,6 +14,17 @@ export default function RouteContent({ route, inventory, subscription, setSubscr
   if (section === 'architecture') return <ArchitecturePage />;
   if (section === 'finops')
     return <FinOpsPage inventory={inventory} setSubscription={setSubscription} />;
+  if (section === 'insights')
+    return (
+      <InsightsPage
+        key={route[1] || 'overview'}
+        view={route[1] || 'overview'}
+        inventory={inventory}
+        access={access}
+        subscription={subscription}
+        setSubscription={setSubscription}
+      />
+    );
   if (section === 'profile')
     return access?.enabled ? <ProfilePage access={access} /> : <NotFound />;
   if (section === 'members') return access?.administrator ? <MembersPage /> : <NotFound />;

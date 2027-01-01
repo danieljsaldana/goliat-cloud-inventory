@@ -13,12 +13,16 @@ async function refresh(signal) {
 }
 
 export function useInventory() {
-  const { data, error, loading, reload } = useAsyncResource(load, { preserveData: true, refresh });
+  const { data, error, loading, reload, refetch } = useAsyncResource(load, {
+    preserveData: true,
+    refresh,
+  });
   return {
     files: data?.files || EMPTY_FILES,
     metadata: data?.metadata || null,
     errors: error ? NETWORK_ERRORS : data?.errors || [],
     loading,
     reload,
+    reloadImported: refetch,
   };
 }

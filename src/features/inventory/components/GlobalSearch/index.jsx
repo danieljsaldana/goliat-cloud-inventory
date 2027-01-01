@@ -41,10 +41,11 @@ export default function GlobalSearch({ inventory, setSubscription }) {
           variant="outline"
           className="global-search-trigger"
           aria-label={t('globalSearch.open')}
+          title={t('globalSearch.title')}
           aria-keyshortcuts="Control+k Meta+k"
         >
           <Search size={17} aria-hidden="true" />
-          <span className="global-search-trigger-label">{t('globalSearch.button')}</span>
+          <span className="global-search-trigger-label">{t('globalSearch.button')}</span>{' '}
           <kbd className="global-search-shortcut">{t('globalSearch.shortcut')}</kbd>
         </Button>
       }

@@ -8,6 +8,17 @@ const second = records(files.subscriptions).find(
   ({ subscriptionId }) => subscriptionId !== resource.subscriptionId,
 );
 
+async function hoverFirstSector(chart) {
+  const sector = chart.locator('.recharts-pie-sector path').first();
+  await sector.scrollIntoViewIfNeeded();
+  await expect(sector).toBeVisible();
+  const position = await sector.evaluate((path) => {
+    const { width, height } = path.getBoundingClientRect();
+    return { x: width * 0.8, y: height * 0.5 };
+  });
+  await sector.hover({ position, timeout: 10000 });
+}
+
 function costs(url, status = 'ready') {
   const basis = url.searchParams.get('basis');
   const month = url.searchParams.get('month');
@@ -99,12 +110,7 @@ test('FinOps filtra gastos reales y amortizados sin mezclar monedas y enlaza al 
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('finops-resources.png'), fullPage: true });
   await share.screenshot({ path: info.outputPath('finops-pie.png') });
-  const sector = share.locator('.recharts-pie-sector path').first();
-  const bounds = await sector.boundingBox();
-  await sector.hover({
-    position: { x: bounds.width * 0.8, y: bounds.height * 0.5 },
-    timeout: 10000,
-  });
+  await hoverFirstSector(share);
   await expect(share.locator('[data-slot="chart-tooltip"]')).toContainText(resource.name);
   await expect(share.locator('[data-slot="chart-tooltip"]')).not.toContainText('/subscriptions/');
   await expect(share.locator('[data-slot="chart-tooltip"]')).toContainText(
@@ -169,9 +175,7 @@ test('El tooltip de la tarta contiene nombres sin espacios e importes largos en 
   await page.goto(`/${locale}/finops/`);
   const chart = page.locator('.finops-resource-share .finops-pie');
   await expect(chart.locator('.recharts-pie-sector')).toHaveCount(2);
-  const sector = chart.locator('.recharts-pie-sector path').first();
-  const bounds = await sector.boundingBox();
-  await sector.hover({ position: { x: bounds.width * 0.8, y: bounds.height * 0.5 } });
+  await hoverFirstSector(chart);
   const tooltip = chart.locator('[data-slot="chart-tooltip"]');
   await expect(tooltip).toBeVisible();
   await expect

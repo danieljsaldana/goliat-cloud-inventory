@@ -41,6 +41,7 @@ export default async function Page({ params }) {
       locale={locale}
       access={{
         enabled: settings.enabled,
+        demo: settings.enabled && settings.mode === 'demo',
         administrator,
         name: session?.user?.name || '',
         email: session?.user?.email || '',

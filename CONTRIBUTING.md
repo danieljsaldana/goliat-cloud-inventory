@@ -79,8 +79,9 @@ If `update-type` is missing, a read-only job verifies each upgrade against both 
 Major or ambiguous updates require manual review. Use `no-automerge` to hold a PR or set
 `DEPENDABOT_AUTO_MERGE=false` to pause all automatic merges.
 
-The root manifest temporarily overrides `minimatch` to `11.0.3` within ESLint's dependency tree,
-including `@eslint/config-array`, to address [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+The root manifest temporarily overrides `minimatch` to `11.0.33` within ESLint's dependency tree,
+including `@eslint/config-array`, to address [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+and [GHSA-69rp-mmxg-f33g](https://github.com/advisories/GHSA-69rp-mmxg-f33g).
 ESLint's current dependency ranges still select the vulnerable major version. Remove the override
 once the upstream dependency tree resolves patched versions without it, after checking clean
 installation, linting, `tests/dependency-security.test.mjs` and the audit. CI audits development

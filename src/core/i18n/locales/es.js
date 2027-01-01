@@ -1,4 +1,10 @@
+import insights from './insights.es.js';
+
+const searchShortcut = 'Ctrl / ⌘ K';
+
 export default {
+  ...insights,
+  'common.close': 'Cerrar',
   'select.choose': 'Seleccionar…',
   'select.search': 'Buscar opciones…',
   'select.options': 'Opciones',
@@ -54,9 +60,9 @@ export default {
   'category.reportsHint':
     'Abre una vista especializada. Las filas de distintos informes pueden referirse al mismo recurso.',
   'category.reportRows': '{count} filas',
-  'globalSearch.open': 'Abrir búsqueda global',
+  'globalSearch.open': `Buscar ${searchShortcut} · Inventario`,
   'globalSearch.button': 'Buscar',
-  'globalSearch.shortcut': 'Ctrl / ⌘ K',
+  'globalSearch.shortcut': searchShortcut,
   'globalSearch.title': 'Buscar en el inventario',
   'globalSearch.description':
     'Busca recursos, suscripciones y vistas. Al elegir un recurso se abre su vista y se selecciona su suscripción.',

@@ -1,0 +1,383 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { changesBetween, difference, resourceIndex } from '../server/insights/resources.mjs';
+import { evaluateGovernance } from '../server/insights/governance.mjs';
+import { opportunities } from '../server/insights/opportunities.mjs';
+import {
+  handleInsights,
+  handleResourceHistory,
+  handleRules,
+} from '../server/insights/handlers.mjs';
+import { DEFAULT_RULES, parseRules } from '../src/core/insights/rules.js';
+import { estimateSavings, lastClosedMonth } from '../src/core/insights/savings.js';
+import { insightsCsv } from '../src/features/insights/export.js';
+import { visibleEntries } from '../src/features/insights/presentation.js';
+import { translate } from '../src/core/i18n/translate.js';
+
+const subscriptionId = '12345678-0000-4000-8000-0123456789ab';
+const vm = 'Microsoft.Compute/virtualMachines';
+const plan = 'Microsoft.Web/serverfarms';
+const disk = 'Microsoft.Compute/disks';
+const storage = 'Microsoft.Storage/storageAccounts';
+const app = 'Microsoft.Web/sites';
+const origin = 'https://inventory.example';
+const env = { AUTH_URL: origin };
+const t = (key, values) => translate('es', key, values);
+
+function resource(name, type = vm, group = 'rg-one') {
+  return {
+    name,
+    type,
+    resourceGroup: group,
+    subscriptionName: 'Demo, "A"',
+    subscriptionId,
+    id: `/subscriptions/${subscriptionId}/resourceGroups/${group}/providers/${type}/${name}`,
+    tags_json: '{"Environment":"dev","cost_center":"012"}',
+  };
+}
+
+function table(...items) {
+  const headers = [...new Set(items.flatMap(Object.keys))];
+  return { headers, rows: items.map((item) => headers.map((header) => item[header] ?? '')) };
+}
+
+test('Insights: un recurso por ID ARM; las propiedades y las etiquetas se comparan por clave', () => {
+  const a = resource('vm-a');
+  const b = resource('vm-b');
+  const c = resource('vm-c');
+  const other = { ...resource('vm-other'), subscriptionId: 'other' };
+  const before = resourceIndex({
+    resources: table(a, b, other),
+    machines: table({ id: a.id, vmSize: 'B1', skuName: 'SKU', oldColumn: 'something' }),
+  });
+  const after = resourceIndex({
+    resources: table(
+      {
+        ...a,
+        id: a.id.toUpperCase(),
+        subscriptionName: 'Renamed',
+        sku_name: 'SKU',
+        tags_json: '{"COST_CENTER":"012","environment":"dev"}',
+        tag_missing: 'ignored',
+      },
+      c,
+    ),
+    machines: table({ id: a.id, vmSize: 'B2', newColumn: 'other' }, { id: b.id, vmSize: 'B2' }),
+  });
+  const changes = changesBetween(before, after, new Set([subscriptionId]));
+  assert.deepEqual(
+    changes.map(({ name, kind }) => [name, kind]),
+    [
+      ['vm-a', 'modified'],
+      ['vm-c', 'added'],
+      ['vm-b', 'removed'],
+    ],
+  );
+  assert.deepEqual(changes[0].changes, [{ field: 'vmSize', before: 'B1', after: 'B2' }]);
+  assert.deepEqual(changesBetween(null, after, new Set([subscriptionId])), []);
+  assert.deepEqual(changesBetween(before, after, new Set()), []);
+  assert.equal(difference(null, null), null);
+});
+
+test('Cambios: ignora diferencias de mayúsculas en referencias ARM, no en valores de etiqueta', () => {
+  const diskItem = resource('disk-a', disk);
+  const owner = resource('vm-a').id;
+  const at = (managedBy, tag = owner) =>
+    resourceIndex({
+      resources: table({ ...diskItem, managedBy, tags_json: JSON.stringify({ Owner: tag }) }),
+    }).get(diskItem.id.toLowerCase());
+  const before = at(owner);
+  assert.equal(difference(before, at(owner.toUpperCase())), null);
+  assert.deepEqual(difference(before, at(owner.toUpperCase(), owner.toUpperCase())).changes, [
+    { field: 'tag_Owner', before: owner, after: owner.toUpperCase() },
+  ]);
+  const other = resource('vm-b').id;
+  assert.deepEqual(difference(before, at(other)).changes, [
+    { field: 'managedBy', before: owner, after: other },
+  ]);
+});
+
+test('Insights: las etiquetas distinguen valor vacío, ausente y desconocido', () => {
+  const item = resource('vm-api');
+  const at = (tags_json) =>
+    resourceIndex({ resources: table({ ...item, tags_json }) }).get(item.id.toLowerCase());
+  const before = at('{"Owner":"","env":"dev"}');
+  const after = at('{"ENV":"prod","cost":""}');
+  assert.deepEqual(difference(before, after).changes, [
+    { field: 'tag_Owner', before: '', after: null },
+    { field: 'tag_ENV', before: 'dev', after: 'prod' },
+    { field: 'tag_cost', before: null, after: '' },
+  ]);
+  assert.equal(difference(before, at('invalid')), null);
+  assert.equal(difference(before, at('["env"]')), null);
+});
+
+test('Gobernanza: validación estricta de reglas y prefijos literales', () => {
+  assert.deepEqual(parseRules({ ...DEFAULT_RULES, requiredTags: ['  Owner  '] }).requiredTags, [
+    'Owner',
+  ]);
+  for (const invalid of [
+    { requiredTags: ['x', ' X '] },
+    { requiredTags: ['a,b'] },
+    { requiredTags: ['x\n'] },
+    { requiredTags: [' '] },
+    { requiredTags: ['x'.repeat(129)] },
+    { requiredTags: 42 },
+    { requiredTags: Array.from({ length: 13 }, (_, index) => String(index)) },
+    { naming: 'regex' },
+    { naming: 'prefix', prefix: '.*' },
+    { naming: 'prefix', prefix: '' },
+    { naming: 'prefix', prefix: 'x'.repeat(41) },
+    { tls: 'false' },
+    { unknown: true },
+  ])
+    assert.equal(parseRules({ ...DEFAULT_RULES, ...invalid }), null);
+  assert.equal(parseRules(null), null);
+  assert.equal(parseRules({}), null);
+});
+
+test('Gobernanza: solo puntúa propiedades conocidas, las etiquetas no distinguen mayúsculas', () => {
+  const index = resourceIndex({
+    resources: table(
+      {
+        ...resource('stprod', storage),
+        httpsOnly: 'TRUE',
+        allowBlobPublicAccess: 'true',
+        minimumTlsVersion: 'TLS1_0',
+      },
+      { ...resource('web-api', app), httpsOnly: 'false', tags_json: '{"environment":"  "}' },
+      { ...resource('Bad_Name', storage), tags_json: 'invalid', minimumTlsVersion: 'unknown' },
+    ),
+  });
+  const result = evaluateGovernance(index, DEFAULT_RULES);
+  assert.equal(result.passed, 4);
+  assert.equal(result.failed, 5);
+  assert.equal(result.unknown, 4);
+  assert.equal(result.score, 44);
+  assert.deepEqual(
+    result.findings.map(({ rule }) => rule),
+    ['privateBlobs', 'tls', 'tags', 'httpsOnly', 'naming'],
+  );
+  assert.equal(result.findings[2].detail, 'environment, cost_center');
+  assert.deepEqual(evaluateGovernance(index, DEFAULT_RULES, false), { ...result, findings: [] });
+  const off = {
+    ...DEFAULT_RULES,
+    requiredTags: [],
+    naming: 'off',
+    tls: false,
+    privateBlobs: false,
+    httpsOnly: false,
+  };
+  assert.equal(evaluateGovernance(index, off).score, null);
+  assert.equal(evaluateGovernance(new Map(), DEFAULT_RULES).score, null);
+  assert.equal(evaluateGovernance(index, { ...off, naming: 'prefix', prefix: 'web-' }).score, 33);
+  assert.equal(evaluateGovernance(index, { ...off, naming: 'hyphenated' }).score, 33);
+  const tlsIndex = resourceIndex({
+    resources: table(
+      ...['TLS1_1', 'TLS1_2', 'TLS1_3', 'TLS2_0'].map((minimumTlsVersion, i) => ({
+        ...resource(`st${i}`, storage),
+        minimumTlsVersion,
+      })),
+    ),
+  });
+  assert.equal(evaluateGovernance(tlsIndex, { ...off, tls: true }).score, 75);
+});
+
+test('Ahorro: exige una evidencia de desuso y descarta planes gratuitos, de consumo o enlazados', () => {
+  const empty = { skuTier: 'Basic', numberOfSites: '0' };
+  const linked = resource('asp-shared', plan);
+  const index = resourceIndex({
+    resources: table(
+      { ...resource('vm1'), powerState: 'PowerState/stopped' },
+      { ...resource('vm2'), powerState: 'PowerState/deallocated' },
+      { ...resource('vm3'), powerState: 'PowerState/stopping' },
+      { ...resource('disk1', disk), diskState: 'Unattached' },
+      { ...resource('disk2', disk), diskState: 'Unattached', managedBy: 'vm2' },
+      resource('disk3', disk),
+      { ...linked, ...empty },
+      { ...resource('web1', app), appServicePlan: linked.id.toUpperCase() },
+      { ...resource('asp-shared', plan, 'rg-two'), ...empty },
+      { ...resource('web2', app), appServicePlan: 'asp-linked' },
+      { ...resource('asp-linked', plan), ...empty },
+      { ...resource('asp-busy', plan), skuTier: 'PremiumV3', numberOfSites: '1' },
+      ...['Free', 'Dynamic', 'FlexConsumption', ''].map((skuTier) => ({
+        ...resource(`asp-${skuTier}`, plan),
+        ...empty,
+        skuTier,
+      })),
+    ),
+  });
+  assert.deepEqual(
+    opportunities(index).map(({ reason, name, resourceGroup }) => [reason, name, resourceGroup]),
+    [
+      ['vm', 'vm1', 'rg-one'],
+      ['disk', 'disk1', 'rg-one'],
+      ['plan', 'asp-shared', 'rg-two'],
+    ],
+  );
+});
+
+test('Ahorro: mes cerrado UTC, créditos netos, monedas separadas, sin imputar costes ausentes', () => {
+  assert.equal(lastClosedMonth('2027-01-31T23:59:59Z'), '2026-12');
+  assert.equal(lastClosedMonth('2026-03-01T00:01:00+01:00'), '2026-01');
+  const candidates = ['one', 'two', 'three', 'four'].map((key) => ({
+    ...resource(key),
+    reason: 'vm',
+  }));
+  const row = (index, amount, currency = 'EUR') => ({
+    subscriptionId,
+    resourceId: candidates[index].id.toUpperCase(),
+    amount,
+    currency,
+  });
+  const data = {
+    subscriptions: [
+      { id: subscriptionId, status: 'ready' },
+      { id: 'other', status: 'forbidden' },
+    ],
+    rows: [
+      row(0, 100),
+      row(0, -20.5),
+      row(0, 10, 'USD'),
+      row(1, -3),
+      row(2, 20, 'USD'),
+      { ...row(1, 150), subscriptionId: 'other' },
+      { ...row(0, 200), resourceId: '' },
+    ],
+  };
+  const euro = estimateSavings(candidates, data, 'EUR');
+  assert.deepEqual(euro.currencies, ['EUR', 'USD']);
+  assert.equal(euro.monthly, 79.5);
+  assert.equal(euro.priced, 2);
+  assert.deepEqual(
+    euro.entries.map((entry) => entry.monthly),
+    [79.5, 0, null, null],
+  );
+  assert.equal(estimateSavings(candidates, data, 'USD').monthly, 30);
+  assert.equal(estimateSavings(candidates, null).monthly, null);
+  assert.equal(estimateSavings([], data).monthly, null);
+});
+
+test('Insights: el CSV contiene todas las filas filtradas y protege las celdas de las fórmulas', () => {
+  const data = {
+    from: 'a',
+    to: 'b',
+    runs: [
+      { id: 'a', date: '2026-01-01' },
+      { id: 'b', date: '2026-02-01' },
+    ],
+  };
+  const changes = [
+    {
+      ...resource(' =HYPERLINK(1)'),
+      kind: 'modified',
+      changes: [
+        { field: 'vmSize', before: 'small', after: 'large' },
+        { field: 'tag_Owner', before: null, after: '+42' },
+      ],
+    },
+    { ...resource('second'), kind: 'removed', changes: [] },
+  ];
+  assert.deepEqual(visibleEntries(changes, 'removed', '', t), [changes[1]]);
+  const filtered = visibleEntries(changes, '', 'LARGE', t);
+  const csv = insightsCsv('changes', data, {}, filtered, t);
+  assert.equal(csv[0], '\uFEFF');
+  assert.equal(csv.split('\r\n').length, 3);
+  assert.match(csv, /"Demo, ""A"""/);
+  assert.ok(csv.includes(`"' =HYPERLINK(1)"`));
+  assert.ok(csv.includes(`"Ausente","'+42"`));
+  assert.ok(!csv.includes('second'));
+  const prices = insightsCsv(
+    'savings',
+    {},
+    { month: '2026-01', currency: 'EUR' },
+    [
+      { ...resource('first'), reason: 'vm', monthly: 0.1 + 0.2 },
+      { ...resource('half-cent'), reason: 'vm', monthly: 1.005 },
+      { ...resource('other'), reason: 'vm', monthly: null },
+    ],
+    t,
+  );
+  assert.match(prices, /"0\.30","3\.60","EUR"/);
+  assert.match(prices, /"1\.01","12\.06","EUR"/);
+  assert.ok(prices.endsWith('"","","EUR"'));
+});
+
+test('Resumen CSV: distingue una fecha sin cobertura de una suscripción vacía', () => {
+  const trend = [
+    { date: '2026-01-01', coveredSubscriptions: 0, resources: null, score: null },
+    { date: '2026-01-02', coveredSubscriptions: 1, resources: 0, score: null },
+  ];
+  const rows = insightsCsv('overview', { trend, comparable: false }, { monthly: null }, [], t);
+  const [header, uncovered, empty] = rows.split('\r\n');
+  assert.ok(header.includes(t('insights.coveredSubscriptions')));
+  assert.equal(uncovered, '"2026-01-01","0","","","","","",""');
+  assert.equal(empty, '"2026-01-02","1","0","","","","",""');
+});
+
+function write(body, method = 'POST', headers = {}) {
+  const request = new Request(`${origin}/api/insights/`, {
+    method,
+    headers: { origin, 'content-type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  request.auth = { authMode: 'demo' };
+  return request;
+}
+
+test('Insights API: valida las fechas, el ámbito, los ID y los límites de la simulación', async () => {
+  const request = (params) => new Request(`${origin}/api/insights/?${params}`);
+  const read = async ({ scope, preview }) => ({ scope, preview });
+  for (const query of [
+    'from=bad',
+    `scope=${subscriptionId}&scope=${subscriptionId}`,
+    `x=${subscriptionId}`,
+    'to=',
+  ]) {
+    assert.equal((await handleInsights(request(query), { read })).status, 400);
+  }
+  const response = await handleInsights(request(`scope=${subscriptionId.toUpperCase()}`), { read });
+  assert.deepEqual(await response.json(), { scope: subscriptionId });
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  const id = resource('a').id;
+  for (const params of [
+    'id=invalid',
+    `id=${id}&extra=1`,
+    'id=https://example.com',
+    `id=${id}${'a'.repeat(2048)}`,
+  ]) {
+    assert.equal((await handleResourceHistory(request(params), { read })).status, 400);
+  }
+  const history = await handleResourceHistory(request(`id=${encodeURIComponent(id)}`), {
+    read: async (value) => ({ id: value }),
+  });
+  assert.deepEqual(await history.json(), { id });
+  const input = { rules: DEFAULT_RULES };
+  const preview = await handleInsights(write(input), { read, env });
+  assert.deepEqual(await preview.json(), { preview: DEFAULT_RULES });
+  const wrongMode = write(input);
+  wrongMode.auth.authMode = 'azure-ad';
+  assert.equal((await handleInsights(wrongMode, { read, env })).status, 403);
+  for (const [body, headers, status] of [
+    [input, { origin: 'https://other.example' }, 403],
+    [input, { 'sec-fetch-site': 'cross-site' }, 403],
+    [input, { 'content-type': 'text/plain' }, 400],
+    ['not-json', {}, 400],
+    ['a'.repeat(8193), {}, 413],
+    [{ rules: {} }, {}, 400],
+  ])
+    assert.equal(
+      (await handleInsights(write(body, 'POST', headers), { read, env })).status,
+      status,
+    );
+});
+
+test('Reglas API: valida la versión y devuelve conflicto ante una edición concurrente', async () => {
+  const save = async (rules, version) => (version === 1 ? { version: 2, rules } : null);
+  const put = (version) =>
+    handleRules(write({ rules: DEFAULT_RULES, version }, 'PUT'), { save, env });
+  for (const version of [null, -1, 0.5, '1', 2147483647])
+    assert.equal((await put(version)).status, 400);
+  assert.equal((await put(0)).status, 409);
+  assert.deepEqual(await (await put(1)).json(), { version: 2, rules: DEFAULT_RULES });
+});

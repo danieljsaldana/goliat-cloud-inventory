@@ -10,7 +10,7 @@ import GlobalSearch from '../../../features/inventory/components/GlobalSearch/in
 export default function Header({ section, access, inventory, ...scope }) {
   const { t } = useI18n();
   return (
-    <header className="site-header">
+    <header className="site-header" data-administrator={access?.administrator}>
       <AppLink className="brand" to="/" aria-label={t('nav.brandHome')}>
         <span className="brand-logo" role="img" aria-label={t('brand.logo')} />
         <small>{t('brand.tagline')}</small>

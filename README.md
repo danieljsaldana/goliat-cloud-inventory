@@ -16,6 +16,7 @@ Goliat is a self-hosted **Microsoft Azure inventory and FinOps dashboard**. An A
 - **Inventory**: [73 views in 12 service groups](docs/azure-services.md) (compute, containers, web, networking, storage, databases, security, integration, monitoring, tags…). Each category has an **Overview** with KPIs, interactive charts and unique resources; every detail table supports subscription filter, search, column filters, grouping, sorting, pagination and export.
 - **Global search** (`Ctrl+K` / `⌘K`): resources by name, ID, tag or subscription, plus subscriptions and views, over the whole loaded inventory without extra cloud calls.
 - **FinOps** ([docs/finops.md](docs/finops.md)): actual or amortized costs from Azure Cost Management with month, subscription and currency filters, daily evolution, breakdown by service and per-resource detail. Missing data, insufficient permissions and partial results are shown explicitly, never as "zero cost". Currencies are never mixed.
+- **Insights · v1.1.0** ([guide](docs/insights.md#english)): subscription overview, snapshot comparison, resource history, savings opportunities and governance trends with configurable rules. All four views support CSV export.
 - **Administration** ([docs/administration.md](docs/administration.md)): Function status and metrics, PostgreSQL and Blob Storage health, comparison between the published and the imported inventory, timer schedule and the tag keys displayed as columns.
 - **Members** ([docs/members.md](docs/members.md)): optional role management backed by Entra ID and PostgreSQL.
 - **Architecture view**: interactive diagrams of the application flow and of the Azure deployment, rendered from JSON ([docs/architecture.json](docs/architecture.json), [docs/azure-deployment.json](docs/azure-deployment.json)).
@@ -65,12 +66,16 @@ npm ci
 cp .env.example .env
 # Edit DB_HOST, DB_NAME, DB_USER, DB_PASSWORD and DB_SSL. For demo login set
 # DASHBOARD_AUTH_MODE=demo, DASHBOARD_USERNAME, DASHBOARD_PASSWORD and a 32+ byte AUTH_SECRET.
-npm run db:init   # creates the schema from server/schema/initial.sql (idempotent)
+npm run db:init   # initializes inventory, members and Insights rules (idempotent)
 npm run db:seed   # optional: 73 views, 5 subscriptions and 214 fake resources, no cloud credentials
 npm run dev
 ```
 
 Open <http://127.0.0.1:4000>. `PORT` in `.env` drives both `dev` and `start`; `server/start-next.mjs` loads the file before Next.js starts. When changing the port also update `AUTH_URL` and `SITE_URL`.
+
+To try **Insights** without Azure credentials, run `npm run db:seed:history` after `db:init` and open `/en/insights/`. An empty database gets 12 snapshots with 218 resources in the latest one. If you already ran `db:seed`, the command keeps the current 214-resource snapshot and adds eleven earlier ones. Demo sessions can simulate rule changes in the current tab. Use the same origin as `AUTH_URL`.
+
+When upgrading to **1.1.0**, run `npm run db:init` with the migration user to enable saving rules. Existing inventory and history are preserved. For Azure, schedule `npm run collect:azure` after each Function publication to build [a comparable history](docs/insights.md#azure-history).
 
 Install dependencies on the operating system where Next.js will run (Tailwind native binaries differ between Windows and Linux); Docker uses its own `node_modules`. `.env` is never committed nor copied into images. Do not use `NEXT_PUBLIC_` prefixes for credentials.
 
@@ -82,6 +87,7 @@ Install dependencies on the operating system where Next.js will run (Tailwind na
 | `npm run build`                                 | Production build (standalone output).                                         |
 | `npm run db:init`                               | Create the schema in an empty database; safe to repeat.                       |
 | `npm run db:seed`                               | Load the demo inventory (refuses `NODE_ENV=production`).                      |
+| `npm run db:seed:history`                       | Create twelve fictional snapshots for Insights in development or tests.       |
 | `npm run db:migrate` / `db:status` / `db:check` | Apply, list and verify migrations.                                            |
 | `npm run collect:azure`                         | Import `azure/latest.json` from Blob Storage into PostgreSQL.                 |
 | `npm test`                                      | Unit tests; PostgreSQL integration tests when `RUN_DB_TESTS=1`.               |

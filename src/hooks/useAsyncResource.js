@@ -34,6 +34,8 @@ export function useAsyncResource(
     [preserveData],
   );
   const reload = useCallback(() => execute(refresh, { keepDataOnError: true }), [execute, refresh]);
+  // Repeat the initial read without triggering a separate refresh operation.
+  const refetch = useCallback(() => execute(load, { keepDataOnError: true }), [execute, load]);
   useEffect(() => {
     if (!enabled) {
       setState({ loading: false, data: null, error: false });
@@ -45,5 +47,5 @@ export function useAsyncResource(
     void initialLoad();
     return () => active.current?.abort();
   }, [load, enabled, execute]);
-  return { ...state, reload };
+  return { ...state, reload, refetch };
 }

@@ -12,6 +12,13 @@ export function pageCopy({ route, language, valid, report }) {
     return { title: t('architecture.title'), description: t('architecture.description') };
   if (route[0] === 'finops')
     return { title: t('finops.title'), description: t('finops.description') };
+  if (route[0] === 'insights')
+    return {
+      title: route[1]
+        ? `${t(`insights.${route[1]}`)} · ${t('insights.title')}`
+        : t('insights.title'),
+      description: t('insights.description'),
+    };
   if (report)
     return {
       title: `${t(report.labelKey)} · ${t('inventory.title')}`,

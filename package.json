@@ -1,6 +1,6 @@
 {
   "name": "goliat-cloud-inventory",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,6 +21,7 @@
     "format:check": "prettier --check app functions/src functions/scripts functions/tests functions/package.json functions/host.json functions/local.settings.example.json functions/README.md server src tests scripts/*.mjs docs/architecture.json docs/azure-deployment.json docs/azure-inventory.example.json docs/*.md iac/scripts iac/project.example.json iac/*.md README.md README.es.md CONTRIBUTING.md SECURITY.md .github site/*.{html,js,css} compose.example.yaml auth.js proxy.js instrumentation.js next.config.mjs eslint.config.mjs postcss.config.mjs playwright.config.mjs components.json jsconfig.json package.json",
     "lint": "eslint iac/scripts app functions/src functions/scripts functions/tests src server tests scripts/*.mjs site/*.js auth.js proxy.js instrumentation.js next.config.mjs postcss.config.mjs playwright.config.mjs",
     "db:seed": "node server/cli.mjs seed",
+    "db:seed:history": "node scripts/seed-history.mjs",
     "assets:brand": "node scripts/render-brand-assets.mjs",
     "docs:azure-example": "node scripts/create-azure-example.mjs",
     "db:init": "node server/cli.mjs init",
@@ -61,7 +62,7 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "overrides": {
     "eslint": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.33"
     }
   }
 }

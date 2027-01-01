@@ -25,6 +25,7 @@ server/database/          Migraciones y comprobación del esquema
 server/schema/            Esquema inicial de una base nueva
 server/migrations/        Runner SQL; sin historial previo
 server/seed/              Coordinación de la semilla en una transacción
+server/insights/          Historial, cambios, oportunidades de ahorro y reglas de gobernanza
 server/auth/ y access/    Autenticación y autorización del panel
 server/logging/           Logs y contexto compartidos
 ```
@@ -47,6 +48,8 @@ Los lectores de Blob Storage no importan repositorios ni acceden a PostgreSQL. L
 Azure utiliza `AzureRawSnapshot → AzureSnapshot`: un documento versionado de Blob Storage contiene catálogo de suscripciones, filas por informe, totales y etiquetas, que se transforman en las 73 tablas existentes. Se conservan `false`, `0`, campos vacíos, IDs y etiquetas. El snapshot se publica en una transacción; el lector obtiene una vista consistente aunque otro job publique uno nuevo. `metadata.normalizationVersion` identifica la versión del normalizador.
 
 El normalizador está en `server/modules/azure/normalization/`. Su versión es independiente del esquema SQL. Cambiarlo no transforma el histórico: adaptar snapshots o volver a recopilar Azure con un backfill explícito. Las filas existentes sin versión en metadata corresponden a la versión 1.
+
+[Insights](insights.md) analiza el inventario publicado en transacciones de solo lectura con aislamiento `REPEATABLE READ`. La configuración de gobernanza se guarda en `insight_rules`, creada por `db:init` a partir de `server/schema/insights.sql`. La tabla es independiente del checksum del esquema inicial; si todavía no existe, el análisis usa las reglas predeterminadas. El usuario web necesita `SELECT`, `INSERT` y `UPDATE` en esta tabla para administrar las reglas.
 
 ## Documento Azure en Blob Storage
 
@@ -176,6 +179,8 @@ Si se conserva el esquema, conservar también `inventory_schema` y volver a inge
 `npm run db:seed` se ejecuta después de `db:init`. Valida los JSON ficticios Azure y confirma sus 73 vistas en una transacción, reutilizando los repositorios. No añade tablas ni migraciones para datos de ejemplo.
 
 El comando omite snapshots ya cargados, bloquea escrituras concurrentes durante la comprobación e inserción, rechaza datos ajenos a la semilla y no se ejecuta con NODE_ENV=production. No vacía la base. Las pruebas usan esquemas aislados en una base terminada en _test.
+
+`npm run db:seed:history` aplica las mismas restricciones y crea doce capturas diarias para Insights. Al ejecutarlo después de `db:seed` conserva la captura activa y genera únicamente las anteriores. Una segunda ejecución conserva el histórico existente.
 
 ## PostgreSQL independiente del alojamiento
 
