@@ -1,11 +1,15 @@
 import { RequestError } from './RequestError.js';
 
-export async function requestJson(url, { signal, fetcher = fetch, method = 'GET' } = {}) {
+export async function requestJson(url, { signal, fetcher = fetch, method = 'GET', json } = {}) {
   const response = await fetcher(url, {
     signal,
     method,
     cache: 'no-store',
     credentials: 'same-origin',
+    ...(json !== undefined && {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(json),
+    }),
   });
   if (!response.ok) {
     const error = { code: undefined };

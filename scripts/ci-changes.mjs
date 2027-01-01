@@ -17,6 +17,10 @@ export function classifyChanges(paths, { full = false } = {}) {
     if (/^functions\//.test(path)) {
       selected.add('functions');
       selected.add('codeql');
+      // The PostgreSQL history tests import the same builder and fixtures as the collector.
+      const inventory = path.startsWith('functions/src/inventory/');
+      if (inventory || path === 'functions/tests/fixture.mjs') selected.add('dashboard');
+      if (inventory) selected.add('site');
       if (/\.ps1$/.test(path)) selected.add('iac');
       continue;
     }
@@ -42,9 +46,11 @@ export function classifyChanges(paths, { full = false } = {}) {
       selected.add('dashboard');
       selected.add('codeql');
       if (
-        /^(src\/core\/|src\/features\/administration\/|server\/administration\/)/.test(path) ||
+        /^(src\/core\/|src\/features\/(administration|insights)\/|server\/administration\/|server\/seed\/|server\/modules\/azure\/(seed|normalization)\/)/.test(
+          path,
+        ) ||
+        path === 'server/insights/opportunities.mjs' ||
         path === 'src/components/branding/ProviderMark/index.jsx' ||
-        path === 'server/modules/azure/seed/data/inventory.json' ||
         path === 'public/social/cloud-inventory.png'
       )
         selected.add('site');

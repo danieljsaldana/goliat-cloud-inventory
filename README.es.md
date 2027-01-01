@@ -16,6 +16,7 @@ Goliat es un **dashboard autoalojado de inventario y FinOps de Microsoft Azure**
 - **Inventario**: [73 vistas en 12 grupos de servicios](docs/azure-services.md) (cómputo, contenedores, web, red, almacenamiento, bases de datos, seguridad, integración, monitorización, etiquetas…). Cada categoría tiene un **Resumen** con indicadores, gráficas interactivas y recursos únicos; cada tabla de detalle admite filtro por suscripción, búsqueda, filtros de columna, agrupación, orden, paginación y exportación.
 - **Búsqueda global** (`Ctrl+K` / `⌘K`): recursos por nombre, ID, etiqueta o suscripción, además de suscripciones y vistas, sobre todo el inventario cargado y sin peticiones adicionales a la nube.
 - **FinOps** ([docs/finops.md](docs/finops.md)): gastos reales o amortizados de Azure Cost Management con filtros de mes, suscripción y moneda, evolución diaria, distribución por servicio y detalle por recurso. Los datos ausentes, los permisos insuficientes y los resultados parciales se muestran de forma explícita, nunca como «coste cero». Las monedas no se mezclan.
+- **Insights · v1.1.0** ([guía](docs/insights.md)): resumen por suscripción, comparación entre dos capturas, historial por recurso, oportunidades de ahorro y evolución de la gobernanza con reglas configurables. Las cuatro vistas permiten exportar CSV.
 - **Administración** ([docs/administration.md](docs/administration.md)): estado y métricas de la Function, salud de PostgreSQL y Blob Storage, comparación entre el inventario publicado y el importado, programación del timer y claves de etiquetas mostradas como columnas.
 - **Miembros** ([docs/members.md](docs/members.md)): gestión opcional de roles respaldada por Entra ID y PostgreSQL.
 - **Vista Arquitectura**: diagramas interactivos del flujo de la aplicación y del despliegue Azure, generados desde JSON ([docs/architecture.json](docs/architecture.json), [docs/azure-deployment.json](docs/azure-deployment.json)).
@@ -65,12 +66,16 @@ npm ci
 cp .env.example .env
 # Editar DB_HOST, DB_NAME, DB_USER, DB_PASSWORD y DB_SSL. Para el login demo definir
 # DASHBOARD_AUTH_MODE=demo, DASHBOARD_USERNAME, DASHBOARD_PASSWORD y un AUTH_SECRET de 32+ bytes.
-npm run db:init   # crea el esquema desde server/schema/initial.sql (idempotente)
+npm run db:init   # inicializa inventario, miembros y reglas de Insights (idempotente)
 npm run db:seed   # opcional: 73 vistas, 5 suscripciones y 214 recursos ficticios, sin credenciales cloud
 npm run dev
 ```
 
 Abrir <http://127.0.0.1:4000>. `PORT` en `.env` define el puerto de `dev` y `start`; `server/start-next.mjs` carga el archivo antes de arrancar Next.js. Al cambiar el puerto, actualizar también `AUTH_URL` y `SITE_URL`.
+
+Para probar **Insights** sin credenciales de Azure, ejecuta `npm run db:seed:history` tras `db:init` y abre `/es/insights/`. En una base vacía crea 12 capturas con 218 recursos en la última. Si ya ejecutaste `db:seed`, conserva los 214 recursos de la captura actual y añade las once anteriores. El login demo permite simular reglas en la pestaña. Usa el mismo origen que `AUTH_URL`.
+
+Al actualizar a **1.1.0** ejecuta `npm run db:init` con el usuario de migraciones para habilitar el guardado de reglas y crear los índices del historial. Se conservan las capturas anteriores. Planifica la creación inicial de índices entre importaciones. Con Azure, programa `npm run collect:azure` después de cada publicación de la Function para acumular [historial comparable](docs/insights.md#historial-de-azure).
 
 Instalar las dependencias en el sistema operativo donde se ejecutará Next.js (los binarios nativos de Tailwind difieren entre Windows y Linux); Docker usa sus propios `node_modules`. `.env` nunca se versiona ni se copia en las imágenes. No usar prefijos `NEXT_PUBLIC_` para credenciales.
 
@@ -82,6 +87,7 @@ Instalar las dependencias en el sistema operativo donde se ejecutará Next.js (l
 | `npm run build`                                 | Compilación de producción (salida standalone).                                     |
 | `npm run db:init`                               | Crea el esquema en una base vacía; se puede repetir.                               |
 | `npm run db:seed`                               | Carga el inventario de demostración (rechaza `NODE_ENV=production`).               |
+| `npm run db:seed:history`                       | Crea doce capturas ficticias para Insights en desarrollo o pruebas.                |
 | `npm run db:migrate` / `db:status` / `db:check` | Aplica, lista y verifica migraciones.                                              |
 | `npm run collect:azure`                         | Importa `azure/latest.json` de Blob Storage en PostgreSQL.                         |
 | `npm test`                                      | Pruebas unitarias; integración PostgreSQL con `RUN_DB_TESTS=1`.                    |
@@ -200,15 +206,19 @@ Comunica las vulnerabilidades de forma privada mediante los avisos de seguridad 
 ### Web del producto
 
 La portada estática para GitHub Pages está en `site/index.html`. Comparte colores, fuentes
-DM Sans alojadas localmente y patrones visuales con el dashboard. Las vistas de Inventario y
-FinOps usan solo datos ficticios; no se conectan a Azure. El menú es navegable y utiliza los
-214 recursos y cinco suscripciones de la semilla del repositorio. Incluye filtros por suscripción,
+DM Sans alojadas localmente y patrones visuales con el dashboard. Inventario, FinOps e
+[Insights](https://danieljsaldana.github.io/goliat-cloud-inventory/#insights) usan datos ficticios
+sin conectarse a Azure. La última de las doce capturas de la demo histórica tiene 218 recursos
+en tres de las cinco suscripciones del catálogo. Incluye filtros por suscripción,
 búsqueda por nombre, ID o etiqueta, paginación y detalle de recursos; en móvil se elige la vista
 desde un selector. Las categorías se calculan con las mismas reglas del producto.
 La paginación numerada reutiliza `pageItems` del producto: incluye primera y última página,
 puntos suspensivos y controles compactos en móvil. El hover no sustituye a la selección
 del menú y el foco de teclado queda dentro del botón, sin invadir las filas vecinas.
 Los importes FinOps son una simulación determinista para tres meses, no datos de facturación.
+Al abrir **Insights** se carga el histórico. Puedes comparar dos fechas, consultar el historial
+de `vm-demo-004`, filtrar el ahorro, simular reglas de gobernanza y exportar CSV. Al recargar
+la página se recuperan las reglas iniciales.
 Las pestañas **Usuarios** y **Admin** muestran un directorio sintético de seis cuentas y el estado
 simulado de los servicios. Se pueden filtrar usuarios y confirmar cambios de rol, salvo en cuentas
 protegidas o deshabilitadas; Administración permite guardar o descartar un horario de ejemplo.

@@ -39,7 +39,11 @@ test('cada vista e idioma tiene metadatos propios para Next.js, Open Graph y Twi
         assert.equal(metadata.twitter.description, page.description);
         assert.ok(!page.title.includes('undefined'));
         assert.ok(!page.description.includes('{'));
-        if (route[1]) {
+        if (route[0] === 'insights') {
+          assert.ok(page.title.includes(translate(locale, `insights.${route[1] || 'title'}`)));
+          assert.equal(page.description, translate(locale, 'insights.description'));
+        }
+        if (route[0] === 'inventario' && route[1]) {
           const report = [...REPORTS, ...CATEGORY_SUMMARIES].find(({ id }) => id === route[1]);
           assert.ok(page.title.includes(translate(locale, report.labelKey)));
           assert.ok(page.description.includes(translate(locale, report.labelKey)));

@@ -225,7 +225,7 @@ const icons = {
   tags: 'tag',
 };
 const colors = ['#0078d4', '#16324f', '#50b4f2', '#7b96c7'];
-const months = ['2026-10', '2026-09', '2026-08'];
+const months = ['2026-12', '2026-11', '2026-10'];
 
 function tagsText(resource) {
   return JSON.stringify(resource.tags);
@@ -242,6 +242,8 @@ export function createDemo(root, onLoad) {
     pageSize: 5,
     tagFilter: '',
     tab: 'inventory',
+    insightView: 'overview',
+    insightFilter: '',
     month: months[0],
     basis: 'actual',
     failed: false,
@@ -256,8 +258,8 @@ export function createDemo(root, onLoad) {
     new Intl.NumberFormat(state.language, {
       style: 'currency',
       currency: 'EUR',
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(cents / 100);
   const status = node('div', '', 'demo-status');
   status.setAttribute('role', 'status');
@@ -321,7 +323,18 @@ export function createDemo(root, onLoad) {
     const item = node('div', '', `metric${accent ? ' accent' : ''}`);
     item.dataset.metric = name;
     const heading = node('div', '', 'metric-label');
-    heading.append(node('span', label), icon(name === 'resources' ? 'box' : 'grid'));
+    const symbols = {
+      resources: 'box',
+      subscriptions: 'layers',
+      coverage: 'tag',
+      score: 'shield',
+      changes: 'activity',
+      monthly: 'chart',
+      yearly: 'chart',
+      passed: 'check',
+      spend: 'chart',
+    };
+    heading.append(node('span', label), icon(symbols[name] || 'grid'));
     item.append(heading, node('strong', value), node('small', note));
     return item;
   }
@@ -489,6 +502,7 @@ export function createDemo(root, onLoad) {
   function clearFilters() {
     state.query = '';
     state.page = 0;
+    state.insightFilter = '';
     if (state.tab === 'users') state.role = 'all';
     else {
       state.scope = '';
@@ -497,7 +511,7 @@ export function createDemo(root, onLoad) {
     render();
   }
 
-  function table(panel, rows, columns) {
+  function table(panel, rows, columns, emptyMessage) {
     const window = pageWindow(rows.length, state.page, state.pageSize);
     state.page = window.currentPage;
     const element = node('table');
@@ -528,7 +542,7 @@ export function createDemo(root, onLoad) {
     if (!rows.length) {
       const empty = node('div', '', 'demo-empty');
       empty.append(
-        node('strong', t(state.tab === 'users' ? 'usersEmpty' : 'empty')),
+        node('strong', emptyMessage || t(state.tab === 'users' ? 'usersEmpty' : 'empty')),
         node('p', t(state.tab === 'users' ? 'usersEmptyHelp' : 'emptyHelp')),
         button(t('clear'), clearFilters),
       );
@@ -885,6 +899,50 @@ export function createDemo(root, onLoad) {
     ui.admin.render(state.language);
   }
 
+  // Keep the twelve snapshots off the initial load. A failed download only
+  // affects this tab, and switching tabs during a download never steals focus.
+  async function loadInsights() {
+    ui.insightsLoading = true;
+    ui.insightsFailed = false;
+    render();
+    try {
+      const { createInsightsDemo } = await import('./insights-demo.js');
+      const response = await fetch(new URL('./assets/insights/snapshots.json', import.meta.url), {
+        cache: 'no-cache',
+      });
+      if (!response.ok) throw new Error('Missing demo snapshots');
+      const data = await response.json();
+      ui.insights = createInsightsDemo(data, {
+        state,
+        shell,
+        render,
+        table,
+        metric,
+      });
+    } catch {
+      ui.insightsFailed = true;
+    } finally {
+      ui.insightsLoading = false;
+    }
+    if (state.tab === 'insights') render();
+  }
+
+  function renderInsights() {
+    if (ui.insights) {
+      updateFields(ui.insights.panel);
+      ui.insights.render();
+      return;
+    }
+    if (!ui.insightsFailed && !ui.insightsLoading) {
+      void loadInsights();
+      return;
+    }
+    const result = node('div', t(ui.insightsFailed ? 'failed' : 'loading'), 'demo-status');
+    result.setAttribute('role', ui.insightsFailed ? 'alert' : 'status');
+    if (ui.insightsFailed) result.append(button(t('retry'), loadInsights));
+    root.querySelector('#insights-panel').replaceChildren(result);
+  }
+
   function render() {
     root.querySelector('.app-body').hidden = !state.data;
     status.hidden = Boolean(state.data);
@@ -910,6 +968,7 @@ export function createDemo(root, onLoad) {
     const renderers = {
       inventory: renderInventory,
       finops: renderFinops,
+      insights: renderInsights,
       users: renderUsers,
       admin: renderAdministration,
     };
@@ -976,7 +1035,7 @@ export function createDemo(root, onLoad) {
     });
     const clear = button('', clearFilters);
     tools.append(searchField);
-    if (id !== 'users') tools.append(tags.label);
+    if (id === 'inventory') tools.append(tags.label);
     tools.append(clear);
     const table = node('div', '', 'table-scroll');
     if (id === 'users') table.classList.add('demo-user-table');
@@ -1023,6 +1082,10 @@ export function createDemo(root, onLoad) {
     resourcePanel.append(tools, table, pagination);
     container.append(heading, notice, controls, summary, resourcePanel);
     return {
+      container,
+      heading,
+      controls,
+      resourcePanel,
       title,
       description,
       notice,
@@ -1100,7 +1163,9 @@ export function createDemo(root, onLoad) {
     status.setAttribute('role', 'status');
     render();
     try {
-      const response = await fetch(new URL('./assets/demo-data.json', import.meta.url));
+      const response = await fetch(new URL('./assets/demo-data.json', import.meta.url), {
+        cache: 'no-cache',
+      });
       if (!response.ok) throw new Error(`Demo data: HTTP ${response.status}`);
       const data = await response.json();
       if (
@@ -1108,6 +1173,7 @@ export function createDemo(root, onLoad) {
         !Array.isArray(data.resources) ||
         !Array.isArray(data.subscriptions) ||
         !Array.isArray(data.categories) ||
+        !data.insights?.counts ||
         data.management?.source !== 'synthetic-management-example' ||
         !Array.isArray(data.management.members) ||
         !data.management.administration
@@ -1124,7 +1190,7 @@ export function createDemo(root, onLoad) {
       render();
       return;
     }
-    onLoad?.(state.data.resources);
+    onLoad?.(state.data);
   }
   void load();
   return {
@@ -1134,6 +1200,18 @@ export function createDemo(root, onLoad) {
     },
     setTab(tab, view) {
       state.tab = tab;
+      if (tab === 'insights') {
+        state.insightFilter = '';
+        if (view) {
+          state.scope = '';
+          state.insightView = view;
+          if (view === 'changes') ui.insights?.resetDates();
+        }
+        state.page = 0;
+        state.query = '';
+        render();
+        return;
+      }
       if (view) {
         state.scope = '';
         state.month = months[0];

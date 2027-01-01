@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
-import seed from '../server/modules/azure/seed/data/inventory.json' with { type: 'json' };
+import { demoFrame } from '../scripts/demo-history.mjs';
+import { demoDate } from '../scripts/site-insights.mjs';
 import { records } from '../src/core/table/index.js';
 import { getCategoryOverview, resourceTags } from '../src/core/inventory/categories.js';
 import { getOverviewData } from '../src/core/inventory/overview.js';
@@ -14,6 +15,7 @@ import { METRIC_PERIODS } from '../src/features/administration/metricPeriods.js'
 import { validateSchedule } from '../server/administration/schedule.mjs';
 
 const state = {};
+const { files: seed } = demoFrame(0, demoDate);
 const prefix = '/goliat-cloud-inventory/';
 
 const starsURL =
@@ -63,6 +65,9 @@ before(async () => {
     'demo-dom.js',
     'admin-demo.js',
     'admin-demo.css',
+    'insights-demo.js',
+    'insights-model.js',
+    'insights-demo.css',
     'github.js',
   ]) {
     files.set(`${prefix}${name}`, {
@@ -107,7 +112,13 @@ test('los datos publicados proceden exclusivamente de la semilla del repositorio
     await readFile(new URL('../site/assets/demo-data.json', import.meta.url), 'utf8'),
   );
   assert.equal(data.source, 'repository-demo-seed');
-  assert.equal(data.resources.length, 214);
+  assert.equal(data.resources.length, 218);
+  assert.deepEqual(data.insights, {
+    counts: { added: 2, modified: 10, removed: 1 },
+    opportunities: 30,
+    score: 93,
+  });
+  assert.equal(data.resources.find((r) => r.name === 'vm-demo-004').demoCostCents, 1872);
   assert.equal(data.subscriptions.length, 5);
   assert.equal(data.management.source, 'synthetic-management-example');
   assert.equal(data.management.members.length, 6);
@@ -189,7 +200,10 @@ for (const [locale, width] of [
       await choose('resources');
       await panel.locator('[data-control="page-size"]').selectOption('20');
       const visited = [];
-      for (const index of Array.from({ length: Math.ceil(214 / 20) }, (_, index) => index)) {
+      for (const index of Array.from(
+        { length: Math.ceil(overview.total / 20) },
+        (_, index) => index,
+      )) {
         await expect(panel.locator('.demo-page')).toContainText(`${index + 1} / 11`);
         visited.push(...(await panel.locator('tbody .demo-resource-name').allTextContents()));
         if (await panel.locator('[data-page="next"]').isEnabled())
@@ -219,7 +233,7 @@ for (const [locale, width] of [
       await expect(panel.locator('.demo-empty')).toBeVisible();
       await expect(panel.locator('[data-metric="resources"] strong')).toHaveText('0');
       await panel.locator('.demo-empty button').click();
-      await expect(panel.locator('[data-metric="resources"] strong')).toHaveText('214');
+      await expect(panel.locator('[data-metric="resources"] strong')).toHaveText('218');
       await choose('tags');
       await panel.locator('[data-control="tags"]').selectOption('without');
       const untagged = records(seed.resources).filter(
@@ -264,7 +278,7 @@ test('el resumen abre la misma vista de la demo y mantiene su selección al trad
     const overview = page.locator('.overview');
     const value = overview.locator('.ring strong');
     await expect(overview.locator('[data-summary="inventory"]')).toBeVisible();
-    await expect(value).toHaveText('214');
+    await expect(value).toHaveText('218');
     await overview.locator('.step-controls button').last().click();
     await expect(overview.locator('[data-summary="finops"]')).toHaveAttribute(
       'aria-pressed',
@@ -275,10 +289,14 @@ test('el resumen abre la misma vista de la demo y mantiene su selección al trad
     await expect(page.locator('#finops-panel [data-metric="spend"] strong')).toHaveText(
       await value.innerText(),
     );
+    await overview.locator('[data-summary="insights"]').click();
+    await expect(value).toHaveText('13');
+    await overview.locator('a').click();
+    await expect(page.locator('#insights-panel [data-metric="changes"] strong')).toHaveText('13');
     await overview.locator('[data-summary="tags"]').click();
     await page.locator('[data-set-lang="en"]').click();
     await expect(overview.locator('.breakdown h3')).toHaveText('Resources by tag status');
-    await expect(value).toHaveText('95%');
+    await expect(value).toHaveText('94%');
     await overview.locator('a').click();
     await expect(page.locator('#inventory-panel [data-control="view"]')).toHaveValue('tags');
     const productLink = page.locator('.top-nav a[href="#features"]');
@@ -291,6 +309,210 @@ test('el resumen abre la misma vista de la demo y mantiene su selección al trad
   }
 });
 
+test('Insights: la carga se aplaza hasta abrir la pestaña y los fallos se pueden reintentar', async () => {
+  const page = await createSitePage({ locale: 'es', reducedMotion: 'reduce' });
+  const panel = page.locator('#insights-panel');
+  const requests = [];
+  try {
+    await page.route('**/assets/insights/snapshots.json', (route) => {
+      requests.push(route.request().url());
+      return route.fulfill({ status: 503, body: 'unavailable' });
+    });
+    await page.goto(state.url);
+    await expect(page.locator('.dashboard')).toHaveAttribute('data-demo-ready', 'true');
+    assert.deepEqual(requests, []);
+    await page.locator('.hero a[href="#insights"]').click();
+    await expect(panel.getByRole('alert')).toBeVisible();
+    assert.equal(requests.length, 1);
+    await page.locator('#inventory-tab').click();
+    await expect(page.locator('#inventory-panel [data-metric="resources"] strong')).toHaveText(
+      '218',
+    );
+    await page.locator('#insights-tab').click();
+    await page.unroute('**/assets/insights/snapshots.json');
+    await panel.getByRole('alert').getByRole('button').click();
+    await expect(panel.locator('[data-metric="score"] strong')).toHaveText('93/100');
+    await page.reload();
+    await expect(page.locator('#insights-tab')).toHaveAttribute('aria-selected', 'true');
+    await expect(panel.locator('.insight-point')).toHaveCount(12);
+  } finally {
+    await page.close();
+  }
+});
+
+for (const [locale, width] of [
+  ['es', 320],
+  ['en', 1440],
+]) {
+  test(`Insights: comparación, historial, filtros, simulación y cuatro CSV en ${locale} a ${width}px`, async () => {
+    const page = await createSitePage({
+      viewport: { width, height: 980 },
+      locale,
+      reducedMotion: 'reduce',
+    });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const panel = page.locator('#insights-panel');
+    const control = (key) => panel.locator(`[data-control="${key}"]`);
+    const metric = (key) => panel.locator(`[data-metric="${key}"] strong`);
+    const view = (name) => panel.locator(`[data-insight-view="${name}"]`);
+    const dialog = page.getByRole('dialog');
+    const download = panel.locator('.insight-actions .demo-button-primary');
+    async function csv(name, date = '2027-01-01') {
+      const request = page.waitForEvent('download', { timeout: 5000 });
+      await download.click();
+      const file = await request;
+      assert.equal(file.suggestedFilename(), `goliat-demo-${name}-${date}.csv`);
+      const text = await readFile(await file.path(), 'utf8');
+      assert.ok(text.startsWith('\uFEFF') && !text.includes('insights.'));
+      return text.split('\r\n');
+    }
+    async function checkLayout(name) {
+      await expect(view(name)).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel).not.toContainText('insights.');
+      const overflow = await panel.evaluate((root) => {
+        const nodes = [
+          document.documentElement,
+          root,
+          ...root.querySelectorAll(
+            '.insight-table, .metric, .insight-actions, .insight-views, .insight-bar, .insight-point',
+          ),
+        ];
+        return nodes
+          .filter((item) => item.scrollWidth > item.clientWidth + 1)
+          .map((item) => [item.className, item.scrollWidth, item.clientWidth]);
+      });
+      assert.deepEqual(overflow, [], name);
+      await panel.screenshot({ path: `test-results/site/${locale}-${width}-insights-${name}.png` });
+    }
+    try {
+      await page.goto(`${state.url}#insights`);
+      await expect(metric('resources')).toHaveText('218');
+      await expect(metric('score')).toHaveText('93/100');
+      await expect(metric('changes')).toHaveText('13');
+      await expect(metric('monthly')).toHaveText(/1[,.]?153[.,]25/);
+      await expect(panel.locator('.insight-point')).toHaveCount(12);
+      await checkLayout('overview');
+      await panel.locator('.insight-point').last().focus();
+      await page.keyboard.press('Home');
+      await expect(panel.locator('.insight-sample')).toHaveText(/2026.*71\/100/);
+      await page.keyboard.press('ArrowRight');
+      await expect(panel.locator('.insight-sample')).toHaveText(/74\/100/);
+      await page.keyboard.press('End');
+      await expect(panel.locator('.insight-sample')).toHaveText(/2027.*93\/100/);
+      // Scrolling a focused chart under a stationary mouse can emit pointerenter.
+      const firstPoint = panel.locator('.insight-point').first();
+      await firstPoint.dispatchEvent('pointerenter', { pointerType: 'mouse' });
+      await expect(panel.locator('.insight-sample')).toHaveText(/2027.*93\/100/);
+      await firstPoint.hover();
+      await expect(panel.locator('.insight-sample')).toHaveText(/2026.*71\/100/);
+      await expect(panel.locator('.insight-point').last()).toBeFocused();
+      await page.mouse.move(1, 1);
+      await expect(panel.locator('.insight-sample')).toHaveText(/2027.*93\/100/);
+      const overview = await csv('overview');
+      assert.equal(overview.length, 13);
+      assert.ok(overview.at(-1).endsWith('"4","218","93","13","1153.25","13839.00","EUR"'));
+      await panel.locator('.insight-event').filter({ hasText: 'vm-demo-004' }).click();
+      await expect(dialog).toContainText('PowerState/running → PowerState/stopped');
+      await page.keyboard.press('Escape');
+      await panel.locator('.insight-bar').first().click();
+      await expect(control('insight-filter')).toHaveValue('vm');
+      await expect(metric('candidates')).toHaveText('30');
+      await expect(panel.locator('[data-demo-results]')).toContainText('27');
+      await checkLayout('savings');
+      const vms = await csv('savings');
+      assert.equal(vms.length, 28);
+      assert.match(
+        vms.find((row) => row.includes('vm-demo-004')),
+        /"2026-12","18.72","224.64","EUR"/,
+      );
+      await control('search').fill('vm-demo-004');
+      await expect(panel.locator('tbody tr')).toHaveCount(1);
+      await expect(panel.locator('tbody tr')).toContainText(/18[.,]72/);
+      await panel.locator('tbody button').click();
+      await expect(dialog).toContainText('PowerState/running → PowerState/stopped');
+      await control('history').selectOption({ label: 'vm-demo-001' });
+      await expect(dialog.locator('li')).toHaveCount(3);
+      await expect(dialog).toContainText('Standard_B2s → Standard_D2s_v5');
+      await expect(dialog).toContainText('Standard_D2s_v5 → Standard_D4s_v5');
+      await page.keyboard.press('Escape');
+      await expect(panel.locator('tbody button')).toBeFocused();
+      await page.locator('[data-example="changes"]').click();
+      await checkLayout('changes');
+      await expect(metric('added')).toHaveText('2');
+      await expect(metric('modified')).toHaveText('10');
+      await expect(metric('removed')).toHaveText('1');
+      await control('to').selectOption('2');
+      await expect(control('from')).toHaveValue('3');
+      await control('search').fill('disk-demo');
+      await expect(panel.locator('tbody tr')).toHaveCount(1);
+      await expect(panel.locator('tbody tr')).toContainText('Attached → Unattached');
+      const changes = await csv('changes', '2026-12-30');
+      assert.equal(changes.length, 3);
+      assert.ok(changes[1].includes('2026-12-29') && changes[2].includes('vm-demo-001'));
+      await control('from').selectOption('11');
+      await control('to').selectOption('0');
+      await expect(control('from')).toHaveValue('11');
+      await page.locator('[data-example="governance"]').click();
+      await checkLayout('governance');
+      await expect(metric('passed')).toHaveText('418 / 451');
+      await expect(metric('failed')).toHaveText('33');
+      await panel.locator('.insight-bar').first().click();
+      await expect(control('insight-filter')).toHaveValue('tags');
+      assert.equal((await csv('governance')).length, 22);
+      await panel
+        .getByRole('button', { name: locale === 'es' ? 'Reglas' : 'Rules', exact: true })
+        .click();
+      const tags = dialog.locator('[name="tags"]');
+      await tags.fill('owner,OWNER');
+      await dialog.locator('button[type="submit"]').click();
+      await expect(dialog.getByRole('alert')).not.toBeEmpty();
+      await tags.fill('environment, cost_center, owner, ');
+      await dialog.locator('button[type="submit"]').click();
+      await expect(dialog).toBeHidden();
+      await expect(metric('score')).toHaveText('49/100');
+      await expect(metric('passed')).toHaveText('223 / 451');
+      await expect(panel.locator('.demo-notice')).toBeVisible();
+      await page.locator(`[data-set-lang="${locale === 'es' ? 'en' : 'es'}"]`).click();
+      await expect(metric('score')).toHaveText('49/100');
+      await panel
+        .getByRole('button', { name: locale === 'es' ? 'End simulation' : 'Finalizar simulación' })
+        .click();
+      await expect(metric('score')).toHaveText('93/100');
+      await page.locator('[data-example="savings"]').click();
+      await expect(view('savings')).toHaveAttribute('aria-pressed', 'true');
+      await view('overview').click();
+      await control('scope').selectOption({ index: 1 });
+      await expect(metric('resources')).toHaveText('94');
+      await expect(metric('changes')).toHaveText('10');
+      await expect(metric('monthly')).toHaveText(/327[.,]85/);
+      await control('scope').selectOption({ index: 4 });
+      await expect(metric('resources')).toHaveText('0');
+      await expect(metric('score')).toHaveText('—');
+      await view('governance').click();
+      await expect(panel.locator('.demo-empty strong')).toHaveText(
+        /No hay comprobaciones evaluables|No checks can be evaluated/,
+      );
+      await expect(download).toBeDisabled();
+      await control('scope').selectOption('');
+      await expect(download).toBeEnabled();
+      await control('search').fill('missing-demo-resource');
+      await expect(download).toBeDisabled();
+      await control('search').clear();
+      await expect(download).toBeEnabled();
+      await view('overview').click();
+      await control('scope').selectOption({ index: 5 });
+      await expect(download).toBeDisabled();
+      await expect(panel).toContainText(/Sin cobertura|No coverage/);
+      await control('scope').selectOption('');
+      await expect(metric('score')).toHaveText('93/100');
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 test('FinOps simula costes de los recursos seleccionados, sin facturación cloud', async () => {
   const page = await createSitePage({ locale: 'es' });
   const data = JSON.parse(
@@ -300,8 +522,8 @@ test('FinOps simula costes de los recursos seleccionados, sin facturación cloud
     new Intl.NumberFormat('es', {
       style: 'currency',
       currency: 'EUR',
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(cents / 100);
   try {
     await page.goto(state.url);
@@ -316,7 +538,7 @@ test('FinOps simula costes de los recursos seleccionados, sin facturación cloud
     await expect(panel.locator('[data-metric="spend"] strong')).toHaveText(
       money(scoped.reduce((sum, row) => sum + row.demoCostCents, 0)),
     );
-    await panel.locator('[data-control="month"]').selectOption('2026-09');
+    await panel.locator('[data-control="month"]').selectOption('2026-11');
     await panel.locator('[data-control="basis"]').selectOption('amortized');
     await expect(panel.locator('[data-metric="spend"] strong')).toHaveText(
       money(scoped.reduce((sum, row) => sum + Math.round(row.demoCostCents * 1.1 * 0.8), 0)),
@@ -346,7 +568,7 @@ test('los fallos de datos son visibles y la demo permite reintentar', async () =
     await expect(page.locator('.dashboard')).toHaveAttribute('data-demo-ready', 'true');
     await expect(page.locator('.demo-status')).toBeHidden();
     await expect(page.locator('#inventory-panel [data-metric="resources"] strong')).toHaveText(
-      '214',
+      '218',
     );
   } finally {
     await page.close();
@@ -391,18 +613,23 @@ for (const locale of ['en', 'es']) {
           providerMark.match(/\sd="([^"]+)"/)[1],
         );
         await expect(page.locator('.hero .provider-mark')).toBeVisible();
-        for (const tab of ['inventory', 'finops', 'users', 'admin']) {
+        for (const tab of ['inventory', 'finops', 'insights', 'users', 'admin']) {
           await page.locator(`#${tab}-tab`).click();
           await expect(page.locator(`#${tab}-panel`)).toBeVisible();
           await expect(page.locator(`#${tab}-tab`)).toHaveAttribute('aria-selected', 'true');
-          if (['inventory', 'finops'].includes(tab)) {
-            const scopeWidth = await page
+          if (['inventory', 'finops', 'insights'].includes(tab)) {
+            const { scopeWidth, rowWidth } = await page
               .locator(`#${tab}-panel [data-control="scope"]`)
-              .evaluate((select) => select.getBoundingClientRect().width);
-            assert.ok(
-              scopeWidth > 0 && scopeWidth <= 240,
-              'El selector de suscripciones debe medir como máximo 240 px',
-            );
+              .evaluate((select) => ({
+                scopeWidth: select.getBoundingClientRect().width,
+                rowWidth: select.closest('.demo-controls').getBoundingClientRect().width,
+              }));
+            assert.ok(scopeWidth > 0, `${tab}: selector de suscripciones visible`);
+            if (width <= 540) {
+              assert.equal(scopeWidth, rowWidth, `${tab}: suscripción a todo el ancho en móvil`);
+            } else {
+              assert.ok(scopeWidth <= 240, `${tab}: suscripción de hasta 240 px en escritorio`);
+            }
           }
           await expect(page.locator('.app-tabs [aria-selected="true"]')).toHaveCount(1);
           await expect(page.locator('.app-body [role="tabpanel"]:visible')).toHaveCount(1);
@@ -750,11 +977,11 @@ test('la tarjeta social incluye imagen y metadatos estáticos sin JavaScript', a
     return 'assets/' + file + '?v=' + hash;
   }
   const imageUrl = publicUrl + (await versionedAsset('social-card.png'));
-  const title = 'Goliat Cloud Inventory · Azure inventory and FinOps';
+  const title = 'Goliat Cloud Inventory · Azure inventory, FinOps and Insights';
   const description =
-    'Explore Azure resources, costs and missing tags across subscriptions with an interactive demo for noncommercial use.';
+    'Try Insights with 12 Azure snapshots. Compare changes, review potential savings and test governance rules by subscription. Free for noncommercial use.';
   const alt =
-    'Goliat Cloud Inventory demo with 214 Azure resources, 3 subscriptions and 95% tag coverage.';
+    'Goliat Cloud Inventory demo with 218 Azure resources, 3 subscriptions with resources and 94% tag coverage.';
   try {
     await page.goto(state.url);
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', publicUrl);
@@ -835,6 +1062,9 @@ test('idioma persistente, enlaces localizados y pestañas accesibles por teclado
     await expect(page.locator('#finops-panel')).toBeVisible();
     await expect(page.locator('#inventory-panel')).toBeHidden();
     await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#insights-tab')).toBeFocused();
+    await expect(page.locator('#insights-panel')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
     await expect(page.locator('#users-tab')).toBeFocused();
     await expect(page.locator('#users-panel')).toBeVisible();
     await page.keyboard.press('ArrowRight');
@@ -851,6 +1081,83 @@ test('idioma persistente, enlaces localizados y pestañas accesibles por teclado
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('[data-doc-link]')).toHaveAttribute('href', /#quick-start$/);
     await expect(page.locator('#admin-panel')).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
+
+test('Insights: la flecha deja margen en suscripciones y fechas, también en móvil', async () => {
+  const page = await createSitePage({ locale: 'es', reducedMotion: 'reduce' });
+  try {
+    await page.goto(`${state.url}#insights`);
+    await page.locator('[data-insight-view="changes"]').click();
+    await page.evaluate(() => document.fonts.ready);
+    const panel = page.locator('#insights-panel');
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const widths = new Set();
+      for (const key of ['scope', 'from', 'to']) {
+        const select = panel.locator(`[data-control="${key}"]`);
+        await expect(select).toBeVisible();
+        const metrics = await select.evaluate((element) => {
+          const style = getComputedStyle(element);
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.font = style.font;
+          if (style.letterSpacing !== 'normal') ctx.letterSpacing = style.letterSpacing;
+          const text = Math.max(
+            ...Array.from(element.options, (option) => ctx.measureText(option.textContent).width),
+          );
+          return {
+            width: element.clientWidth,
+            available: element.clientWidth - parseFloat(style.paddingLeft) - text,
+            reserved: parseFloat(style.paddingRight),
+            position: style.backgroundPositionX,
+          };
+        });
+        assert.match(metrics.position, /100% - 10px|right 10px/);
+        assert.ok(metrics.reserved >= 36);
+        assert.ok(metrics.available >= metrics.reserved, `${key} at ${width}px`);
+        widths.add(metrics.width);
+      }
+      if (width <= 540) assert.equal(widths.size, 1);
+    }
+    await page.emulateMedia({ forcedColors: 'active' });
+    const scope = panel.locator('[data-control="scope"]');
+    await expect(scope).toHaveCSS('background-image', 'none');
+    await expect(scope).not.toHaveCSS('appearance', 'none');
+  } finally {
+    await page.close();
+  }
+});
+
+test('el selector de idioma, las vistas de Insights y los comandos de instalación son accesibles', async () => {
+  const page = await createSitePage({
+    locale: 'en',
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(`${state.url}#insights`);
+    const setup = page.locator('.terminal pre');
+    await expect(setup).toHaveAccessibleName('Local setup');
+    for (const [locale, name] of [
+      ['en', 'English'],
+      ['es', 'Español'],
+    ]) {
+      const option = page.locator(`[data-set-lang="${locale}"]`);
+      await expect(option).toHaveAccessibleName(`${locale.toUpperCase()} · ${name}`);
+    }
+    const savings = page.locator('[data-insight-view="savings"]');
+    await savings.hover();
+    await expect(savings).toHaveCSS('color', 'rgb(0, 90, 158)');
+    await page.locator('[data-set-lang="es"]').click();
+    await expect(setup).toHaveAccessibleName('Instalación local');
+    await page.locator('[data-doc-link]').focus();
+    await page.keyboard.press('Tab');
+    await expect(setup).toBeFocused();
+    await expect(setup).toContainText('npm run db:seed:history');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => setup.evaluate((item) => item.scrollLeft)).toBeGreaterThan(0);
   } finally {
     await page.close();
   }
@@ -1083,11 +1390,11 @@ for (const width of [320, 390, 768, 1440]) {
       await expect(pagination).toHaveAttribute('aria-label', /Paginación:/);
       await expect(pagination.locator('[data-page="previous"]')).toBeDisabled();
       await expect(pagination.locator('[aria-current="page"]')).toHaveText('1');
-      await pagination.locator('[data-page-number="43"]').click();
-      await expect(pagination.locator('[aria-current="page"]')).toHaveText('43');
+      await pagination.locator('[data-page-number="44"]').click();
+      await expect(pagination.locator('[aria-current="page"]')).toHaveText('44');
       await expect(pagination.locator('[data-page="next"]')).toBeDisabled();
-      await expect(panel.locator('tbody tr')).toHaveCount(4);
-      await expect(pagination.locator('[data-demo-results]')).toContainText('211–214');
+      await expect(panel.locator('tbody tr')).toHaveCount(3);
+      await expect(pagination.locator('[data-demo-results]')).toContainText('216–218');
       await pagination.locator('[data-page-number="1"]').click();
       for (const index of [2, 3, 4, 5, 6]) {
         await pagination.locator('[data-page="next"]').click();

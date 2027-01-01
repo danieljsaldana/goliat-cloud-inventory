@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import files from '../server/modules/azure/seed/data/inventory.json' with { type: 'json' };
+import { demoFrame } from './demo-history.mjs';
+import { demoDate, prepareInsights } from './site-insights.mjs';
 import { records } from '../src/core/table/index.js';
 import { getCategoryOverview, resourceTags } from '../src/core/inventory/categories.js';
 import { translate } from '../src/core/i18n/translate.js';
@@ -13,6 +14,10 @@ const indexPath = new URL('../site/index.html', import.meta.url);
 const index = await readFile(indexPath, 'utf8');
 const filesToVersion = [
   'github.js',
+  'demo.js',
+  'overview.js',
+  'demo.css',
+  'insights-demo.css',
   'assets/social-card.png',
   'assets/favicon.svg',
   'assets/favicon-32.png',
@@ -28,7 +33,10 @@ const revisions = await Promise.all(
   }),
 );
 const versionedIndex = revisions.reduce((html, [file, revision]) => {
-  const pattern = new RegExp(file.replace('.', '[.]') + `(?:[?]v=[a-f0-9]+)?(?=["'])`, 'gu');
+  const pattern = new RegExp(
+    `(?<![\\w-])` + file.replace('.', '[.]') + `(?:[?]v=[a-f0-9]+)?(?=["'])`,
+    'gu',
+  );
   return html.replace(pattern, file + '?v=' + revision);
 }, index);
 if (versionedIndex !== index) await writeFile(indexPath, versionedIndex);
@@ -71,6 +79,8 @@ await copyFile(
   new URL('admin/tagKeys.js', assets),
 );
 const groups = ['compute', 'containers', 'web', 'network', 'databases', 'security', 'tags'];
+const { files } = demoFrame(0, demoDate);
+const insights = await prepareInsights(assets, files, { en: english, es: spanish });
 const resources = records(files.resources).map((row, index) => ({
   id: row.id,
   name: row.name,
@@ -81,7 +91,7 @@ const resources = records(files.resources).map((row, index) => ({
   resourceGroup: row.resourceGroup,
   location: row.location,
   tags: resourceTags(row),
-  demoCostCents: ((index % 11) + 1) * 437,
+  demoCostCents: insights.cents.get(row.id) ?? ((index % 11) + 1) * 437,
 }));
 const subscriptions = records(files.subscriptions).map((row) => ({
   id: row.subscriptionId,
@@ -115,7 +125,7 @@ const management = {
     self: index === 0,
   })),
 };
-const checkedAt = '2026-10-01T12:00:00.000Z';
+const checkedAt = '2027-01-01T13:00:00.000Z';
 function metric(id, unit, aggregation, base, spread, offset, { gap = false } = {}) {
   return {
     id,
@@ -154,7 +164,7 @@ management.administration = {
   availableTags: inventoryTagKeys(files),
   tags: ['environment', 'product', 'cost_center'],
   publication: {
-    generatedAt: '2026-10-01T02:00:00.000Z',
+    generatedAt: demoDate.toISOString(),
     etag: '"demo-snapshot-v1"',
     resources: resources.length,
     reports: Object.keys(files).length,
@@ -201,6 +211,7 @@ await writeFile(
     resources,
     subscriptions,
     categories,
+    insights: insights.summary,
     management,
   }),
 );

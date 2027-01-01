@@ -4,7 +4,10 @@ import { groupAzureTags } from './utils/groupAzureTags.mjs';
 import { NORMALIZATION_VERSION } from '../constants.mjs';
 import { validateSnapshot } from './validateSnapshot.mjs';
 
-export function normalizeAzureSnapshot({ catalog, tagKeys, reports, totals, tags }, generatedAt) {
+export function normalizeAzureSnapshot(
+  { catalog, tagKeys, reports, totals, tags, diskOwnershipCollected },
+  generatedAt,
+) {
   const subscriptions = new Map(
     catalog.map((item) => [item.subscriptionId, item.subscriptionName]),
   );
@@ -50,6 +53,7 @@ export function normalizeAzureSnapshot({ catalog, tagKeys, reports, totals, tags
     metadata: {
       generatedAt,
       source: 'azure-sdk',
+      diskOwnershipCollected: diskOwnershipCollected === true,
       provider: 'azure',
       normalizationVersion: NORMALIZATION_VERSION,
       subscriptions: catalog.length,

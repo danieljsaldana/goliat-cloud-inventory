@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Goliat — Your Azure, in perspective</title>
+    <title>Goliat Cloud Inventory · Azure inventory, FinOps and Insights</title>
     <meta
       name="description"
-      content="Meet Goliat: a source-available Azure inventory and FinOps dashboard for noncommercial use. Explore your resources, understand your costs, and keep control of your infrastructure."
+      content="Explore Goliat Cloud Inventory for Azure. Compare snapshots, find potential savings and test governance rules in the interactive Insights demo. Available for noncommercial use."
     />
     <meta name="theme-color" content="#006f65" />
     <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=fc4a43df5971" />
@@ -21,39 +21,45 @@
     <meta property="og:site_name" content="Goliat Cloud Inventory" />
     <meta property="og:url" content="https://danieljsaldana.github.io/goliat-cloud-inventory/" />
     <meta property="og:locale" content="en_US" />
-    <meta property="og:title" content="Goliat Cloud Inventory · Azure inventory and FinOps" />
+    <meta
+      property="og:title"
+      content="Goliat Cloud Inventory · Azure inventory, FinOps and Insights"
+    />
     <meta
       property="og:description"
-      content="Explore Azure resources, costs and missing tags across subscriptions with an interactive demo for noncommercial use."
+      content="Try Insights with 12 Azure snapshots. Compare changes, review potential savings and test governance rules by subscription. Free for noncommercial use."
     />
     <meta
       property="og:image"
-      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=ff4620114294"
+      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=17d9e61369b0"
     />
     <meta
       property="og:image:secure_url"
-      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=ff4620114294"
+      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=17d9e61369b0"
     />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Goliat Cloud Inventory demo with 214 Azure resources, 3 subscriptions and 95% tag coverage."
+      content="Goliat Cloud Inventory demo with 218 Azure resources, 3 subscriptions with resources and 94% tag coverage."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Goliat Cloud Inventory · Azure inventory and FinOps" />
+    <meta
+      name="twitter:title"
+      content="Goliat Cloud Inventory · Azure inventory, FinOps and Insights"
+    />
     <meta
       name="twitter:description"
-      content="Explore Azure resources, costs and missing tags across subscriptions with an interactive demo for noncommercial use."
+      content="Try Insights with 12 Azure snapshots. Compare changes, review potential savings and test governance rules by subscription. Free for noncommercial use."
     />
     <meta
       name="twitter:image"
-      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=ff4620114294"
+      content="https://danieljsaldana.github.io/goliat-cloud-inventory/assets/social-card.png?v=17d9e61369b0"
     />
     <meta
       name="twitter:image:alt"
-      content="Goliat Cloud Inventory demo with 214 Azure resources, 3 subscriptions and 95% tag coverage."
+      content="Goliat Cloud Inventory demo with 218 Azure resources, 3 subscriptions with resources and 94% tag coverage."
     />
     <style>
       @font-face {
@@ -511,7 +517,7 @@
       }
       .overview-options {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         margin-inline: var(--pad);
         padding: 4px;
         background: #051a2a;
@@ -797,6 +803,11 @@
           font-size: 1.35rem;
         }
       }
+      @media (max-width: 1150px) {
+        .overview-options small {
+          display: none;
+        }
+      }
       @media (max-width: 680px) {
         .header-github-label {
           display: none;
@@ -866,9 +877,6 @@
         .overview-metrics strong {
           font-size: 1.21rem;
           gap: 5px;
-        }
-        .overview-options small {
-          display: none;
         }
         .overview-chart {
           gap: 18px;
@@ -949,6 +957,9 @@
         }
       }
       @media (max-width: 390px) {
+        .overview-options {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
         .header-actions {
           gap: 5px;
         }
@@ -1868,6 +1879,10 @@
       pre .comment {
         color: #9bb6ce;
       }
+      .terminal pre:focus-visible {
+        outline-color: var(--sky);
+        outline-offset: -4px;
+      }
       pre .prompt {
         color: #57e4ca;
         user-select: none;
@@ -2274,8 +2289,9 @@
         gap: 12px 20px;
       }
     </style>
-    <link rel="stylesheet" href="demo.css" />
+    <link rel="stylesheet" href="demo.css?v=25bafe8664f3" />
     <link rel="stylesheet" href="admin-demo.css" />
+    <link rel="stylesheet" href="insights-demo.css?v=f9575a89a81d" />
   </head>
   <body>
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -2385,10 +2401,10 @@
         </nav>
         <div class="header-actions">
           <div class="language" role="group" aria-label="Language / Idioma">
-            <button type="button" data-set-lang="es" aria-pressed="false" aria-label="Español">
+            <button type="button" data-set-lang="es" aria-pressed="false" aria-label="ES · Español">
               ES
             </button>
-            <button type="button" data-set-lang="en" aria-pressed="true" aria-label="English">
+            <button type="button" data-set-lang="en" aria-pressed="true" aria-label="EN · English">
               EN
             </button>
           </div>
@@ -2430,17 +2446,17 @@
             </h1>
             <p class="hero-description">
               <span lang="en"
-                >Find resources across subscriptions, compare costs and spot missing tags. Explore
-                the dashboard with sample data or run it in your own environment.</span
+                >Find resources and costs across subscriptions. With Insights, see what changed,
+                spot potential savings and check your governance rules.</span
               >
               <span lang="es"
-                >Localiza recursos entre suscripciones, compara costes y detecta etiquetas que
-                faltan. Prueba el panel con datos de ejemplo o instálalo en tu entorno.</span
+                >Consulta los recursos y costes de tus suscripciones. Con Insights puedes ver qué ha
+                cambiado, detectar posibles ahorros y comprobar tus reglas de gobernanza.</span
               >
             </p>
             <div class="buttons">
-              <a class="button primary" href="#preview"
-                ><span lang="en">Try the demo</span><span lang="es">Probar la demo</span
+              <a class="button primary" href="#insights"
+                ><span lang="en">Try Insights</span><span lang="es">Probar Insights</span
                 ><svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg
               ></a>
               <a class="button" href="#start"
@@ -2483,14 +2499,17 @@
                 <small>01</small><span lang="es">Inventario</span><span lang="en">Inventory</span>
               </button>
               <button data-summary="finops" aria-pressed="false"><small>02</small>FinOps</button>
+              <button data-summary="insights" aria-pressed="false">
+                <small>03</small>Insights
+              </button>
               <button data-summary="tags" aria-pressed="false">
-                <small>03</small><span lang="es">Etiquetas</span><span lang="en">Tags</span>
+                <small>04</small><span lang="es">Etiquetas</span><span lang="en">Tags</span>
               </button>
             </div>
             <div class="overview-body" aria-live="polite" aria-atomic="true">
               <div class="overview-chart">
                 <div class="ring">
-                  <strong>214</strong><span lang="es">recursos</span
+                  <strong>218</strong><span lang="es">recursos</span
                   ><span lang="en">resources</span>
                 </div>
                 <div class="breakdown">
@@ -2550,15 +2569,15 @@
           </h2>
           <p class="section-lead">
             <span lang="es"
-              >Filtra los recursos, revisa el gasto por suscripción y prueba los permisos con seis
-              usuarios ficticios.</span
+              >Prueba Insights con doce inventarios de ejemplo. Compara dos fechas, revisa el ahorro
+              por suscripción o añade la etiqueta obligatoria «owner» y observa la puntuación.</span
             ><span lang="en"
-              >Filter resources, review costs by subscription and try out permissions with six
-              sample users.</span
+              >Try Insights with twelve sample snapshots. Compare two dates, review savings by
+              subscription or require the “owner” tag and see how the score changes.</span
             >
           </p>
         </div>
-        <figure class="preview" aria-describedby="preview-caption">
+        <figure class="preview" id="insights" aria-describedby="preview-caption">
           <div class="preview-frame">
             <div class="dashboard">
               <div class="app-header">
@@ -2589,6 +2608,16 @@
                     tabindex="-1"
                   >
                     FinOps
+                  </button>
+                  <button
+                    type="button"
+                    id="insights-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="insights-panel"
+                    tabindex="-1"
+                  >
+                    Insights
                   </button>
                   <button
                     type="button"
@@ -2638,7 +2667,7 @@
                   </div>
                   <div class="side-item">
                     <svg class="icon"><use href="#i-box" /></svg><span lang="en">All resources</span
-                    ><span lang="es">Todos los recursos</span><span class="side-count">214</span>
+                    ><span lang="es">Todos los recursos</span><span class="side-count">218</span>
                   </div>
                   <div class="sidebar-caption">
                     <span lang="en">Services</span><span lang="es">Servicios</span>
@@ -2706,7 +2735,7 @@
                         <span lang="en">Total resources</span><span lang="es">Recursos totales</span
                         ><svg class="icon" aria-hidden="true"><use href="#i-box" /></svg>
                       </div>
-                      <strong>214</strong
+                      <strong>218</strong
                       ><small
                         ><span lang="en">Selected inventory</span
                         ><span lang="es">Inventario seleccionado</span></small
@@ -2717,17 +2746,17 @@
                         <span lang="en">Providers</span><span lang="es">Proveedores</span
                         ><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg>
                       </div>
-                      <strong>5</strong><small>Azure Resource Manager</small>
+                      <strong>35</strong><small>Azure Resource Manager</small>
                     </div>
                     <div class="metric">
                       <div class="metric-label">
                         <span lang="en">Subscriptions</span><span lang="es">Suscripciones</span
                         ><svg class="icon" aria-hidden="true"><use href="#i-layers" /></svg>
                       </div>
-                      <strong>5</strong
+                      <strong>3</strong
                       ><small
-                        ><span lang="en">Across your environments</span
-                        ><span lang="es">Todos tus entornos</span></small
+                        ><span lang="en">With resources</span
+                        ><span lang="es">Con recursos</span></small
                       >
                     </div>
                     <div class="metric">
@@ -2736,10 +2765,10 @@
                         ><span lang="es">Cobertura de etiquetas</span
                         ><svg class="icon" aria-hidden="true"><use href="#i-tag" /></svg>
                       </div>
-                      <strong>92%</strong
+                      <strong>94%</strong
                       ><small
-                        ><span lang="en">197 tagged resources</span
-                        ><span lang="es">197 recursos etiquetados</span></small
+                        ><span lang="en">206 tagged resources</span
+                        ><span lang="es">206 recursos etiquetados</span></small
                       >
                     </div>
                   </div>
@@ -2756,28 +2785,28 @@
                       <div class="bars">
                         <div class="bar-row">
                           <span>Compute</span>
-                          <div class="bar-track"><i style="--value: 90%"></i></div>
-                          <b>72</b>
+                          <div class="bar-track"><i style="--value: 100%"></i></div>
+                          <b>113</b>
                         </div>
                         <div class="bar-row">
                           <span>Network</span>
-                          <div class="bar-track"><i style="--value: 72.5%"></i></div>
-                          <b>58</b>
-                        </div>
-                        <div class="bar-row">
-                          <span>Storage</span>
-                          <div class="bar-track"><i style="--value: 57.5%"></i></div>
-                          <b>46</b>
+                          <div class="bar-track"><i style="--value: 26.55%"></i></div>
+                          <b>30</b>
                         </div>
                         <div class="bar-row">
                           <span>Web</span>
-                          <div class="bar-track"><i style="--value: 30%"></i></div>
-                          <b>24</b>
+                          <div class="bar-track"><i style="--value: 9.73%"></i></div>
+                          <b>11</b>
+                        </div>
+                        <div class="bar-row">
+                          <span>Insights</span>
+                          <div class="bar-track"><i style="--value: 6.19%"></i></div>
+                          <b>7</b>
                         </div>
                         <div class="bar-row">
                           <span>SQL</span>
-                          <div class="bar-track"><i style="--value: 17.5%"></i></div>
-                          <b>14</b>
+                          <div class="bar-track"><i style="--value: 4.42%"></i></div>
+                          <b>5</b>
                         </div>
                       </div>
                     </div>
@@ -2791,9 +2820,20 @@
                         ><span lang="es">Dónde está tu infraestructura</span>
                       </p>
                       <div class="distribution">
-                        <div class="donut" aria-hidden="true">
+                        <div
+                          class="donut"
+                          aria-hidden="true"
+                          style="
+                            background: conic-gradient(
+                              var(--blue) 0 70%,
+                              white 70% 71%,
+                              var(--ink) 71% 99%,
+                              white 99%
+                            );
+                          "
+                        >
                           <div class="donut-center">
-                            <strong>214</strong
+                            <strong>218</strong
                             ><small
                               ><span lang="en">resources</span
                               ><span lang="es">recursos</span></small
@@ -2801,9 +2841,8 @@
                           </div>
                         </div>
                         <div class="legend">
-                          <div><i></i>West Europe<b>48%</b></div>
-                          <div><i></i>North Europe<b>29%</b></div>
-                          <div><i></i>East US<b>23%</b></div>
+                          <div><i></i>West Europe<b>70%</b></div>
+                          <div><i></i>North Europe<b>30%</b></div>
                         </div>
                       </div>
                     </div>
@@ -2883,15 +2922,15 @@
                       </p>
                     </div>
                     <span class="app-filter"
-                      ><span lang="en">October · Actual cost · EUR</span
-                      ><span lang="es">Octubre · Coste real · EUR</span></span
+                      ><span lang="en">December · Actual cost · EUR</span
+                      ><span lang="es">Diciembre · Coste real · EUR</span></span
                     >
                   </div>
                   <div class="panel cost-summary">
                     <div class="cost-total">
                       <h3><span lang="en">Total cost</span><span lang="es">Coste total</span></h3>
                       <strong
-                        ><span lang="en">€1,284.6</span><span lang="es">1.284,6 €</span></strong
+                        ><span lang="en">€6,065.13</span><span lang="es">6.065,13 €</span></strong
                       >
                       <p class="panel-description">
                         <span lang="en">Before tax · fictional example</span
@@ -2900,11 +2939,11 @@
                     </div>
                     <div class="cost-detail">
                       <div>
-                        <span lang="en">Services</span><span lang="es">Servicios</span><b>5</b>
+                        <span lang="en">Providers</span><span lang="es">Proveedores</span><b>35</b>
                       </div>
                       <div>
                         <span lang="en">Subscriptions</span><span lang="es">Suscripciones</span
-                        ><b>5 / 5</b>
+                        ><b>3 / 5</b>
                       </div>
                     </div>
                   </div>
@@ -3050,6 +3089,16 @@
                 </div>
                 <div
                   class="app-panel"
+                  id="insights-panel"
+                  role="tabpanel"
+                  aria-labelledby="insights-tab"
+                  tabindex="0"
+                  hidden
+                >
+                  <h2>Insights</h2>
+                </div>
+                <div
+                  class="app-panel"
                   id="users-panel"
                   role="tabpanel"
                   aria-labelledby="users-tab"
@@ -3084,11 +3133,11 @@
           <figcaption class="preview-caption" id="preview-caption">
             <svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg
             ><span lang="en"
-              >Explore inventory, costs, users and administration. All data and changes are
-              simulated locally.</span
+              >Inventory, FinOps, Insights, users and administration. All data and changes are
+              simulated in your browser.</span
             ><span lang="es"
-              >Explora inventario, costes, usuarios y administración. Todos los datos y cambios son
-              simulados en el navegador.</span
+              >Inventario, FinOps, Insights, usuarios y administración. Todos los datos y cambios se
+              simulan en el navegador.</span
             >
           </figcaption>
         </figure>
@@ -3113,6 +3162,58 @@
               >
             </p>
           </div>
+          <article class="feature-card insights-feature">
+            <div class="feature-copy">
+              <span class="eyebrow">Insights · v1.1.0</span>
+              <h3>
+                <span lang="es">¿Qué cambió desde ayer?</span>
+                <span lang="en">What changed since yesterday?</span>
+              </h3>
+              <p>
+                <span lang="es"
+                  >Abre el historial de un recurso, localiza máquinas detenidas que siguen asignadas
+                  y comprueba tus reglas de etiquetas y seguridad. Exporta los resultados filtrados
+                  a CSV.</span
+                >
+                <span lang="en"
+                  >Open a resource’s history, find stopped VMs that are still allocated and check
+                  your tagging and security rules. Export filtered results to CSV.</span
+                >
+              </p>
+              <a
+                class="text-link"
+                data-insights-guide
+                href="https://github.com/danieljsaldana/goliat-cloud-inventory/blob/main/docs/insights.md#english"
+              >
+                <span lang="es">Guía de Insights</span><span lang="en">Insights guide</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+              </a>
+            </div>
+            <div class="insights-examples">
+              <strong
+                ><span lang="es">Prueba con datos ficticios</span
+                ><span lang="en">Try it with sample data</span></strong
+              >
+              <a href="#insights" data-example="changes">
+                <svg class="icon" aria-hidden="true"><use href="#i-layers" /></svg>
+                <span lang="es">Ver los 13 cambios recientes</span
+                ><span lang="en">Review 13 recent changes</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+              </a>
+              <a href="#insights" data-example="savings">
+                <svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg>
+                <span lang="es">Revisar 30 oportunidades de ahorro</span
+                ><span lang="en">Explore 30 savings opportunities</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+              </a>
+              <a href="#insights" data-example="governance">
+                <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+                <span lang="es">Simular reglas de gobernanza</span
+                ><span lang="en">Simulate governance rules</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+              </a>
+            </div>
+          </article>
           <div class="feature-grid">
             <article class="feature-card">
               <div class="feature-copy">
@@ -3349,7 +3450,7 @@
       <section class="section" id="start">
         <div class="container start-layout">
           <div>
-            <span class="eyebrow"
+            <span class="eyebrow" id="setup-label"
               ><span lang="en">Local setup</span><span lang="es">Instalación local</span></span
             >
             <h2 class="section-title">
@@ -3358,11 +3459,11 @@
             </h2>
             <p class="section-lead">
               <span lang="en"
-                >Load the demo inventory and explore 214 fictional resources. Connect your Azure
-                subscriptions when you're ready.</span
+                >Start with an empty database to explore twelve snapshots and 218 fictional
+                resources. Open Insights to compare the last two days.</span
               ><span lang="es"
-                >Carga el inventario de demostración y explora 214 recursos ficticios. Conecta tus
-                suscripciones Azure cuando estés preparado.</span
+                >Empieza con una base vacía para explorar doce capturas y 218 recursos ficticios.
+                Abre Insights para comparar los dos últimos días.</span
               >
             </p>
             <ul class="requirements">
@@ -3395,7 +3496,11 @@
             <div class="terminal-header" aria-hidden="true">
               <i></i><i></i><i></i><span>goliat-cloud-inventory / bash</span>
             </div>
-            <pre><code><span class="comment" lang="en"># Clone and install</span><span class="comment" lang="es"># Clona e instala</span>
+            <pre
+              tabindex="0"
+              role="region"
+              aria-labelledby="setup-label"
+            ><code><span class="comment" lang="en"># Clone and install</span><span class="comment" lang="es"># Clona e instala</span>
 <span class="prompt">$ </span>git clone https://github.com/danieljsaldana/goliat-cloud-inventory.git
 <span class="prompt">$ </span>cd goliat-cloud-inventory
 <span class="prompt">$ </span>npm ci
@@ -3404,7 +3509,7 @@
 <span class="comment" lang="en"># Configure DB_*, demo username/password and AUTH_SECRET</span><span class="comment" lang="es"># Configura DB_*, usuario/contraseña demo y AUTH_SECRET</span>
 <span class="comment" lang="en"># Then load the demo and start</span><span class="comment" lang="es"># Después, carga la demo y arranca</span>
 <span class="prompt">$ </span>npm run db:init
-<span class="prompt">$ </span>npm run db:seed
+<span class="prompt">$ </span>npm run db:seed:history
 <span class="prompt">$ </span>npm run dev</code></pre>
             <div class="terminal-note">
               <span lang="en">Your dashboard → </span><span lang="es">Tu dashboard → </span
@@ -3557,8 +3662,8 @@
       </p>
     </footer>
     <script type="module">
-      import { createDemo } from './demo.js';
-      import { createOverview, setupNavigation } from './overview.js';
+      import { createDemo } from './demo.js?v=4d79b13accdc';
+      import { createOverview, setupNavigation } from './overview.js?v=9723f49e1201';
       import {
         getStarSnapshot,
         readStarSnapshot,
@@ -3701,8 +3806,8 @@
         renderGitHubStars();
         document.title =
           language === 'es'
-            ? 'Goliat — Tu Azure, en perspectiva'
-            : 'Goliat — Your Azure, in perspective';
+            ? 'Goliat Cloud Inventory · Inventario de Azure, FinOps e Insights'
+            : 'Goliat Cloud Inventory · Azure inventory, FinOps and Insights';
         languageButtons.forEach((button) => {
           button.setAttribute('aria-pressed', String(button.dataset.setLang === language));
         });
@@ -3710,6 +3815,8 @@
           language === 'es'
             ? `${repository}/blob/main/README.es.md#inicio-rápido`
             : `${repository}#quick-start`;
+        document.querySelector('[data-insights-guide]').href =
+          `${repository}/blob/main/docs/insights.md${language === 'en' ? '#english' : ''}`;
       }
 
       function storedLanguage() {
@@ -3736,7 +3843,7 @@
         });
       });
 
-      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      const tabs = [...document.querySelectorAll('.app-tabs [role="tab"]')];
       function selectTab(selected, view) {
         tabs.forEach((tab) => {
           const active = tab === selected;
@@ -3748,9 +3855,26 @@
       }
       document.querySelector('.overview-foot a').addEventListener('click', () => {
         const view = overview.selected();
-        const target = document.getElementById(view === 'finops' ? 'finops-tab' : 'inventory-tab');
+        const target = document.getElementById(`${view === 'tags' ? 'inventory' : view}-tab`);
         selectTab(target, view === 'tags' ? 'tags' : 'overview');
         target.focus({ preventScroll: true });
+      });
+      function openInsights(view = 'overview') {
+        const tab = document.getElementById('insights-tab');
+        selectTab(tab, view);
+        tab.focus({ preventScroll: true });
+      }
+      for (const link of document.querySelectorAll('a[href="#insights"]')) {
+        link.addEventListener('click', (event) => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          openInsights(link.dataset.example);
+        });
+      }
+      if (location.hash === '#insights')
+        selectTab(document.getElementById('insights-tab'), 'overview');
+      window.addEventListener('hashchange', () => {
+        if (location.hash === '#insights' && document.getElementById('insights-panel').hidden)
+          openInsights();
       });
       tabs.forEach((tab, index) => {
         tab.addEventListener('click', () => selectTab(tab));

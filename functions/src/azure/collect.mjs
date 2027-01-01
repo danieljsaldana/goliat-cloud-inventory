@@ -1,6 +1,6 @@
 const GRAPH_PATH = '/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01';
 const GRAPH_QUERY =
-  'Resources | project id, name, type, location, resourceGroup, subscriptionId, kind, tags, sku, zones, identity, properties | order by id asc';
+  'Resources | project id, name, type, location, resourceGroup, subscriptionId, kind, tags, sku, zones, identity, managedBy, properties | order by id asc';
 const NETWORK = new Set([
   'microsoft.network/virtualnetworks',
   'microsoft.network/networksecuritygroups',
@@ -152,5 +152,6 @@ export async function collectAzure(arm, config, signal) {
     if (resources.size > 100000)
       throw new Error('Inventario excesivo; reduce el ámbito de recogida.');
   }
-  return { catalog, groups, resources: [...resources.values()] };
+  // Older collectors emitted the managedBy column without projecting it.
+  return { catalog, groups, resources: [...resources.values()], diskOwnershipCollected: true };
 }

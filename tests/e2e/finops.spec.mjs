@@ -1,4 +1,5 @@
 import { test, expect } from './support/fixtures.mjs';
+import { hoverFirstSector } from './support/pie.mjs';
 import files from '../../server/modules/azure/seed/data/inventory.json' with { type: 'json' };
 import { records } from '../../src/core/table/index.js';
 import { costPeriod } from '../../src/core/finops/period.js';
@@ -99,12 +100,7 @@ test('FinOps filtra gastos reales y amortizados sin mezclar monedas y enlaza al 
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('finops-resources.png'), fullPage: true });
   await share.screenshot({ path: info.outputPath('finops-pie.png') });
-  const sector = share.locator('.recharts-pie-sector path').first();
-  const bounds = await sector.boundingBox();
-  await sector.hover({
-    position: { x: bounds.width * 0.8, y: bounds.height * 0.5 },
-    timeout: 10000,
-  });
+  await hoverFirstSector(share.locator('.finops-pie'));
   await expect(share.locator('[data-slot="chart-tooltip"]')).toContainText(resource.name);
   await expect(share.locator('[data-slot="chart-tooltip"]')).not.toContainText('/subscriptions/');
   await expect(share.locator('[data-slot="chart-tooltip"]')).toContainText(
@@ -169,9 +165,7 @@ test('El tooltip de la tarta contiene nombres sin espacios e importes largos en 
   await page.goto(`/${locale}/finops/`);
   const chart = page.locator('.finops-resource-share .finops-pie');
   await expect(chart.locator('.recharts-pie-sector')).toHaveCount(2);
-  const sector = chart.locator('.recharts-pie-sector path').first();
-  const bounds = await sector.boundingBox();
-  await sector.hover({ position: { x: bounds.width * 0.8, y: bounds.height * 0.5 } });
+  await hoverFirstSector(chart);
   const tooltip = chart.locator('[data-slot="chart-tooltip"]');
   await expect(tooltip).toBeVisible();
   await expect

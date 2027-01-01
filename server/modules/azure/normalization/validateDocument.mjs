@@ -9,6 +9,7 @@ export function validateAzureDocument(document) {
     !Number.isFinite(Date.parse(document.generatedAt)) ||
     new Date(document.generatedAt).toISOString() !== document.generatedAt ||
     !raw ||
+    (raw.diskOwnershipCollected !== undefined && typeof raw.diskOwnershipCollected !== 'boolean') ||
     ['catalog', 'tagKeys', 'reports', 'totals', 'tags'].some((key) => !Array.isArray(raw[key]))
   ) {
     throw new Error('Documento Azure inválido o versión de contrato no soportada.');

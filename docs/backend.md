@@ -25,6 +25,7 @@ server/database/          Migraciones y comprobación del esquema
 server/schema/            Esquema inicial de una base nueva
 server/migrations/        Runner SQL; sin historial previo
 server/seed/              Coordinación de la semilla en una transacción
+server/insights/          Historial, cambios, oportunidades de ahorro y reglas de gobernanza
 server/auth/ y access/    Autenticación y autorización del panel
 server/logging/           Logs y contexto compartidos
 ```
@@ -47,6 +48,18 @@ Los lectores de Blob Storage no importan repositorios ni acceden a PostgreSQL. L
 Azure utiliza `AzureRawSnapshot → AzureSnapshot`: un documento versionado de Blob Storage contiene catálogo de suscripciones, filas por informe, totales y etiquetas, que se transforman en las 73 tablas existentes. Se conservan `false`, `0`, campos vacíos, IDs y etiquetas. El snapshot se publica en una transacción; el lector obtiene una vista consistente aunque otro job publique uno nuevo. `metadata.normalizationVersion` identifica la versión del normalizador.
 
 El normalizador está en `server/modules/azure/normalization/`. Su versión es independiente del esquema SQL. Cambiarlo no transforma el histórico: adaptar snapshots o volver a recopilar Azure con un backfill explícito. Las filas existentes sin versión en metadata corresponden a la versión 1.
+
+[Insights](insights.md) analiza el inventario publicado en transacciones de solo lectura con aislamiento `REPEATABLE READ`. La configuración de gobernanza se guarda en `insight_rules`, creada por `db:init` a partir de `server/schema/insights.sql`. La tabla es independiente del checksum del esquema inicial; si todavía no existe, el análisis usa las reglas predeterminadas. El usuario web necesita `SELECT`, `INSERT` y `UPDATE` en esta tabla para administrar las reglas.
+
+En cada petición se leen la cabecera, el catálogo de suscripciones y las reglas. Las capturas son inmutables: el servidor reutiliza los resultados derivados por ID de captura, filtro y suscripciones autorizadas en esa fecha. Las comparaciones identifican ambos extremos y los cálculos de gobernanza incluyen los valores de las reglas. El servidor recalcula la cobertura con el catálogo vigente. Una captura oculta interrumpe el historial por recurso sin exponer su fecha.
+
+La caché de Insights se mantiene en memoria por pool de PostgreSQL, con un límite de 512 entradas y 16 MiB de claves y resultados JSON en UTF-8. Se descartan primero las entradas menos usadas recientemente. Las listas de más de 32.768 filas y las entradas de más de 8 MiB se devuelven completas sin guardarlas en caché. Los resúmenes se conservan por separado de los incumplimientos. Solo una comparación pendiente de calcular necesita todos los informes de detalle de ambas fechas. Si modificas directamente las filas de una captura ya publicada, reinicia las réplicas web para descartar resultados anteriores.
+
+Cuando varias peticiones necesitan el mismo cálculo, cada una comprueba primero el catálogo y las reglas. Las peticiones comparten las comparaciones, oportunidades de ahorro, resúmenes de gobernanza e incumplimientos que ya se estén calculando para su selección. Cada petición libera su conexión antes de esperar resultados de otras peticiones. Cancelar una consulta conserva los cálculos que todavía necesitan otros usuarios. Si falla una lectura, la siguiente petición puede reintentarlo.
+
+`db:init` crea tres índices parciales en `inventory_rows`: `inventory_rows_arm_id` sobre el ID ARM en minúsculas, `inventory_rows_aks_cluster` para los grupos de nodos de un clúster e `inventory_rows_network_parent` para las subredes de una red virtual y las reglas de un grupo de seguridad. Si una captura usa otro orden de columnas, el historial busca `id` o el par `resourceGroup` y `cluster` por nombre en la cabecera de ese informe.
+
+PostgreSQL indexa las filas anteriores y mantiene los índices en las nuevas importaciones. Usa el propietario de la tabla y reserva una ventana entre importaciones: la creación inicial admite lecturas y bloquea escrituras en esa tabla hasta que termine la transacción. En bases grandes, comprueba el espacio disponible y `DB_QUERY_TIMEOUT_MS` antes de actualizar. Si se agota el tiempo, se revierte la transacción de Insights y puedes repetir `db:init`. Al repetirlo, Insights comprueba qué índices existen y omite su creación para evitar bloquear las importaciones.
 
 ## Documento Azure en Blob Storage
 
@@ -176,6 +189,8 @@ Si se conserva el esquema, conservar también `inventory_schema` y volver a inge
 `npm run db:seed` se ejecuta después de `db:init`. Valida los JSON ficticios Azure y confirma sus 73 vistas en una transacción, reutilizando los repositorios. No añade tablas ni migraciones para datos de ejemplo.
 
 El comando omite snapshots ya cargados, bloquea escrituras concurrentes durante la comprobación e inserción, rechaza datos ajenos a la semilla y no se ejecuta con NODE_ENV=production. No vacía la base. Las pruebas usan esquemas aislados en una base terminada en _test.
+
+`npm run db:seed:history` aplica las mismas restricciones y crea doce capturas diarias para Insights. Al ejecutarlo después de `db:seed` conserva la captura activa y genera únicamente las anteriores. Una segunda ejecución conserva el histórico existente.
 
 ## PostgreSQL independiente del alojamiento
 

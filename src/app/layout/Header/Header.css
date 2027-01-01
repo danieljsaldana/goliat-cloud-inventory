@@ -118,14 +118,93 @@
 .account-menu {
   flex-shrink: 0;
 }
+@media (min-width: 951px) {
+  .site-header {
+    flex-wrap: nowrap;
+    column-gap: clamp(1rem, 1.65vw, 2rem);
+  }
+  .top-nav {
+    min-width: 0;
+  }
+  .header-controls {
+    container: header-controls / inline-size;
+    justify-content: flex-end;
+    flex: 1 0 7rem;
+    gap: clamp(0.65rem, 1.2vw, 2rem);
+  }
+  .header-controls:has(.header-context) {
+    flex-basis: 18rem;
+  }
+  .header-context [data-slot='select-value'] {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@container header-controls (max-width: 38rem) {
+  .header-controls:has(.header-context) .global-search-shortcut {
+    display: none;
+  }
+  .header-controls:has(.header-context) .account-name {
+    max-width: 5rem;
+  }
+}
+@container header-controls (max-width: 30rem) {
+  .header-controls:has(.header-context) .global-search-trigger {
+    width: 2.75rem;
+    padding: 0;
+  }
+  .header-controls:has(.header-context) .global-search-trigger-label,
+  .header-controls .global-search-shortcut {
+    display: none;
+  }
+}
+@container header-controls (max-width: 25rem) {
+  .header-controls .account-menu {
+    width: 2.75rem;
+    padding: 0;
+  }
+  .header-controls .account-name,
+  .header-controls .account-menu > svg {
+    display: none;
+  }
+}
+@container header-controls (max-width: 11rem) {
+  .header-controls .global-search-trigger {
+    width: 2.75rem;
+    padding: 0;
+  }
+  .header-controls .global-search-trigger-label {
+    display: none;
+  }
+}
+@media (min-width: 951px) and (max-width: 1350px) {
+  .top-nav {
+    margin-left: 0;
+  }
+  .top-nav a {
+    padding-inline: 0.5rem;
+    min-width: 0;
+  }
+  .top-nav .selected:after {
+    inset-inline: 0.5rem;
+  }
+  .top-nav [data-slot='navigation-menu-list'] {
+    gap: 0.25rem;
+  }
+}
 @media (max-width: 1200px) {
   .site-header {
     padding-left: 28px;
     padding-right: 28px;
-    gap: 25px;
+    gap: 1rem;
   }
-  .top-nav {
-    margin-left: 0;
+  .site-header[data-administrator='true'] .top-nav {
+    display: none;
+  }
+  .site-header[data-administrator='true'] .mobile-navigation-trigger {
+    display: inline-flex;
   }
 }
 @media (max-width: 950px) {

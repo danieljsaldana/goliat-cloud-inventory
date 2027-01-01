@@ -37,6 +37,7 @@ En desarrollo, configura `DASHBOARD_ADMIN_OBJECT_IDS` con GUID separados por com
 - Aviso cuando el archivo publicado en Storage difiere del importado en la web, con acceso al dashboard de Azure.
 - Enlace directo a la Function en Azure Portal.
 - Panel de etiquetas a monitorizar debajo de Estado del inventario: búsqueda, selección de nombres y detección automática.
+- Acceso a las [reglas de gobernanza de Insights](insights.md#gobernanza-y-permisos). Los cambios se guardan en PostgreSQL y se aplican al análisis de todas las suscripciones. Las etiquetas obligatorias se evalúan a partir de las etiquetas completas de cada recurso, independientemente de las columnas visibles del inventario.
 
 Las métricas proceden de Azure Monitor y pueden aparecer con retraso. Los datos ausentes se muestran como no disponibles, sin sustituirlos por cero. Las ejecuciones incluyen los endpoints HTTP, consultas de estado y el timer; no equivalen al número de inventarios generados. La memoria es el working set medido por Azure y puede incluir varios procesos. El estado `Running` es el estado del recurso; no garantiza que cada operación haya funcionado. No se crean Application Insights, Log Analytics ni recursos de monitorización adicionales. La [referencia de métricas de Azure Functions](https://learn.microsoft.com/en-us/azure/azure-functions/monitor-functions-reference) describe las métricas disponibles.
 

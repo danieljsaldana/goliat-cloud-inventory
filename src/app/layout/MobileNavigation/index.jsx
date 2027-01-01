@@ -2,7 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Cloud, Home, Menu, Network, ShieldCheck, Users, Wallet } from 'lucide-react';
+import {
+  ChartNoAxesCombined,
+  Cloud,
+  Home,
+  Menu,
+  Network,
+  ShieldCheck,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import AppLink from '../../routing/AppLink/index.jsx';
 import { NAV_LINKS } from '../MainNavigation/constants.js';
 import { useI18n } from '@/i18n/useI18n.js';
@@ -24,6 +33,7 @@ const LINK_ICONS = {
   '': Home,
   inventario: Cloud,
   finops: Wallet,
+  insights: ChartNoAxesCombined,
   architecture: Network,
   members: Users,
   admin: ShieldCheck,
@@ -37,7 +47,9 @@ export default function MobileNavigation({ section, access }) {
   const open = openPath === pathname;
 
   useEffect(() => {
-    const viewport = window.matchMedia('(max-width: 950px)');
+    const viewport = window.matchMedia(
+      access?.administrator ? '(max-width: 1200px)' : '(max-width: 950px)',
+    );
     function closeOnDesktop(event) {
       if (!event.matches) setOpenPath(null);
     }
@@ -50,7 +62,7 @@ export default function MobileNavigation({ section, access }) {
       viewport.removeEventListener('change', closeOnDesktop);
       window.removeEventListener('popstate', closeOnHistoryChange);
     };
-  }, []);
+  }, [access?.administrator]);
 
   return (
     <Sheet open={open} onOpenChange={(nextOpen) => setOpenPath(nextOpen ? pathname : null)}>

@@ -32,13 +32,34 @@ test('isolated site, collector and infrastructure changes select their own suite
   assert.deepEqual(enabled(['site/demo.js']), ['site', 'codeql']);
   assert.deepEqual(enabled(['tests/site.browser.mjs']), ['site', 'codeql']);
   assert.deepEqual(enabled(['functions/package-lock.json']), ['functions', 'codeql']);
-  assert.deepEqual(enabled(['functions/src/inventory/build.mjs']), ['functions', 'codeql']);
+  assert.deepEqual(enabled(['functions/src/index.mjs']), ['functions', 'codeql']);
   assert.deepEqual(enabled(['iac/main.bicep']), ['iac']);
   assert.deepEqual(enabled(['functions/deploy.ps1']), ['functions', 'iac', 'codeql']);
   assert.deepEqual(enabled(['tests/project-iac.test.mjs']), ['iac', 'codeql']);
 });
 
 test('shared contracts and demo inputs validate every affected consumer', () => {
+  for (const file of ['build.mjs', 'resourceRow.mjs', 'contract.json']) {
+    assert.deepEqual(
+      enabled([`functions/src/inventory/${file}`]),
+      ['dashboard', 'functions', 'site', 'codeql'],
+      file,
+    );
+  }
+  assert.deepEqual(enabled(['functions/tests/fixture.mjs']), ['dashboard', 'functions', 'codeql']);
+  for (const path of [
+    'server/seed/createSeed.mjs',
+    'server/insights/opportunities.mjs',
+    'src/features/insights/export.js',
+    'src/core/insights/resources.js',
+  ])
+    assert.deepEqual(enabled([path]), ['dashboard', 'site', 'codeql']);
+  assert.deepEqual(enabled(['server/modules/azure/normalization/normalizeSnapshot.mjs']), [
+    'dashboard',
+    'functions',
+    'site',
+    'codeql',
+  ]);
   assert.deepEqual(enabled(['src/core/inventory/reports.js']), [
     'dashboard',
     'functions',

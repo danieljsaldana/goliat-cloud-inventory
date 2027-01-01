@@ -34,4 +34,4 @@ La caché es privada del proceso servidor, con una duración máxima de diez min
 
 Cada proceso admite como máximo dos consultas de periodos diferentes en curso, con cuatro suscripciones concurrentes por consulta; el exceso devuelve `429` y `Retry-After: 5`. El resultado conjunto queda limitado a 50.000 filas y 8 MiB de datos de filas, y la caché completa a 16 MiB de JSON. Las suscripciones que exceden el límite figuran como no disponibles; sus importes no se incluyen ni se anuncian como cero.
 
-El histórico de esta versión procede de Azure; no se almacena un libro de gastos en PostgreSQL. No se calculan presupuestos, previsiones, ahorro recomendado ni reparto por etiquetas actuales. Esas funciones requieren contratos y reglas adicionales, especialmente para etiquetas históricas y costes compartidos.
+El histórico de gastos procede de Azure; no se almacena un libro de gastos en PostgreSQL. [Insights → Ahorro](insights.md#ahorro) cruza los candidatos del inventario con `ActualCost` del mes cerrado anterior a la captura. La proyección anual multiplica ese importe por doce. FinOps conserva su propia selección de periodo, base y moneda.

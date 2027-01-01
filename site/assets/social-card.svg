@@ -59,11 +59,11 @@
 </g>
 <text x="132" y="116" fill="#0c2e43" font-size="32" font-weight="700" letter-spacing="-1.25">Goliat <tspan fill="#006f65">Cloud Inventory</tspan></text>
 <path d="M64 206h30" stroke="#006f65" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="108" y="212" fill="#006f65" font-size="17.5" font-weight="700" letter-spacing="2.1">INVENTORY &amp; FINOPS</text>
+<text x="108" y="212" fill="#006f65" font-size="17.5" font-weight="700" letter-spacing="2.1">INVENTORY · FINOPS · INSIGHTS</text>
 <text x="58" y="304" fill="#0c2e43" font-size="80" font-weight="700" letter-spacing="-3.85">Your Azure</text>
 <text x="57" y="396" fill="url(#ink)" font-size="91" font-weight="700" letter-spacing="-4.7">inventory.</text>
-<text x="64" y="481" fill="#38566f" font-size="27" font-weight="500" letter-spacing="-0.48">Track resources, costs and missing</text>
-<text x="64" y="519" fill="#38566f" font-size="27" font-weight="500" letter-spacing="-0.48">tags across your subscriptions.</text>
+<text x="64" y="481" fill="#38566f" font-size="27" font-weight="500" letter-spacing="-0.48">Track changes, review savings and</text>
+<text x="64" y="519" fill="#38566f" font-size="27" font-weight="500" letter-spacing="-0.48">test your governance rules.</text>
 <rect x="637" y="90" width="506" height="472" rx="30" fill="#0c2e43" opacity=".07"/>
 <rect x="631" y="80" width="518" height="472" rx="28" fill="#0c2e43" opacity=".05"/>
 <rect x="633" y="74" width="514" height="478" rx="26" fill="url(#card)"/>
@@ -75,7 +75,7 @@
 <path d="M773.48 201.01A87 87 0 1 1 765.82 374.78" fill="none" stroke="#38dcc1" stroke-width="25"/>
 <circle cx="905" cy="201" r="6" fill="#38dcc1"/>
 <text x="922" y="208" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Compute</text>
-<text x="1111" y="208" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">110</text>
+<text x="1111" y="208" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">113</text>
 <path d="M902 221h209" stroke="#355364" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M762.87 374.52A87 87 0 0 1 701.14 338.47" fill="none" stroke="#52b7ff" stroke-width="25"/>
 <circle cx="905" cy="245" r="6" fill="#52b7ff"/>
@@ -85,7 +85,7 @@
 <path d="M699.46 336.03A87 87 0 0 1 689.56 315.80" fill="none" stroke="#b8a4ff" stroke-width="25"/>
 <circle cx="905" cy="289" r="6" fill="#b8a4ff"/>
 <text x="922" y="296" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Web</text>
-<text x="1111" y="296" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">10</text>
+<text x="1111" y="296" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">11</text>
 <path d="M902 309h209" stroke="#355364" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M688.66 312.99A87 87 0 0 1 685.62 298.39" fill="none" stroke="#ffc56b" stroke-width="25"/>
 <circle cx="905" cy="333" r="6" fill="#ffc56b"/>
@@ -96,7 +96,7 @@
 <circle cx="905" cy="377" r="6" fill="#7594aa"/>
 <text x="922" y="384" fill="#d9edfc" font-size="20" font-weight="500" letter-spacing="-0.2">Other</text>
 <text x="1111" y="384" fill="#fff" font-size="21" font-weight="700" letter-spacing="-0.2" text-anchor="end">57</text>
-<text x="772" y="293" fill="#fff" font-size="46" font-weight="700" letter-spacing="-1.6" text-anchor="middle">214</text>
+<text x="772" y="293" fill="#fff" font-size="46" font-weight="700" letter-spacing="-1.6" text-anchor="middle">218</text>
 <text x="772" y="321" fill="#d2e8f4" font-size="17" font-weight="500" text-anchor="middle">Resources</text>
 <rect x="657" y="428" width="150" height="96" rx="12" fill="#103146" stroke="#37586d"/>
 <path d="M12 3 2 8l10 5 10-5ZM2 12l10 5 10-5M2 16l10 5 10-5" stroke="#52e3ca" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(672 448) scale(0.92)"/>
@@ -108,6 +108,6 @@
 <text x="830" y="502" fill="#c7e4f6" font-size="17" font-weight="500" letter-spacing="-0.25">Providers</text>
 <rect x="973" y="428" width="150" height="96" rx="12" fill="#103146" stroke="#37586d"/>
 <path d="M3 4v8l9 9 9-9-9-9H4zM8 8h.01" stroke="#52e3ca" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(988 448) scale(0.92)"/>
-<text x="1021" y="469" fill="#fff" font-size="28" font-weight="700" letter-spacing="-1">95%</text>
+<text x="1021" y="469" fill="#fff" font-size="28" font-weight="700" letter-spacing="-1">94%</text>
 <text x="988" y="502" fill="#c7e4f6" font-size="17" font-weight="500" letter-spacing="-0.25">Tagged</text>
 </svg>
