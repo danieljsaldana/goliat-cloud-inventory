@@ -618,13 +618,18 @@ for (const locale of ['en', 'es']) {
           await expect(page.locator(`#${tab}-panel`)).toBeVisible();
           await expect(page.locator(`#${tab}-tab`)).toHaveAttribute('aria-selected', 'true');
           if (['inventory', 'finops', 'insights'].includes(tab)) {
-            const scopeWidth = await page
+            const { scopeWidth, rowWidth } = await page
               .locator(`#${tab}-panel [data-control="scope"]`)
-              .evaluate((select) => select.getBoundingClientRect().width);
-            assert.ok(
-              scopeWidth > 0 && scopeWidth <= 240,
-              'El selector de suscripciones debe medir como máximo 240 px',
-            );
+              .evaluate((select) => ({
+                scopeWidth: select.getBoundingClientRect().width,
+                rowWidth: select.closest('.demo-controls').getBoundingClientRect().width,
+              }));
+            assert.ok(scopeWidth > 0, `${tab}: selector de suscripciones visible`);
+            if (width <= 540) {
+              assert.equal(scopeWidth, rowWidth, `${tab}: suscripción a todo el ancho en móvil`);
+            } else {
+              assert.ok(scopeWidth <= 240, `${tab}: suscripción de hasta 240 px en escritorio`);
+            }
           }
           await expect(page.locator('.app-tabs [aria-selected="true"]')).toHaveCount(1);
           await expect(page.locator('.app-body [role="tabpanel"]:visible')).toHaveCount(1);
