@@ -1072,6 +1072,43 @@ test('idioma persistente, enlaces localizados y pestañas accesibles por teclado
   }
 });
 
+test('Insights: la flecha deja margen en suscripciones y fechas, también en móvil', async () => {
+  const page = await createSitePage({ locale: 'es', reducedMotion: 'reduce' });
+  try {
+    await page.goto(`${state.url}#insights`);
+    await page.locator('[data-insight-view="changes"]').click();
+    await page.evaluate(() => document.fonts.ready);
+    const panel = page.locator('#insights-panel');
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const key of ['scope', 'from', 'to']) {
+        const select = panel.locator(`[data-control="${key}"]`);
+        await expect(select).toBeVisible();
+        const metrics = await select.evaluate((element) => {
+          const style = getComputedStyle(element);
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.font = style.font;
+          const text = ctx.measureText(element.selectedOptions[0].textContent).width;
+          return {
+            available: element.clientWidth - parseFloat(style.paddingLeft) - text,
+            reserved: parseFloat(style.paddingRight),
+            position: style.backgroundPositionX,
+          };
+        });
+        assert.match(metrics.position, /100% - 10px|right 10px/);
+        assert.ok(metrics.reserved >= 36);
+        assert.ok(metrics.available >= metrics.reserved, `${key} at ${width}px`);
+      }
+    }
+    await page.emulateMedia({ forcedColors: 'active' });
+    const scope = panel.locator('[data-control="scope"]');
+    await expect(scope).toHaveCSS('background-image', 'none');
+    await expect(scope).not.toHaveCSS('appearance', 'none');
+  } finally {
+    await page.close();
+  }
+});
+
 test('el selector de idioma, las vistas de Insights y los comandos de instalación son accesibles', async () => {
   const page = await createSitePage({
     locale: 'en',
