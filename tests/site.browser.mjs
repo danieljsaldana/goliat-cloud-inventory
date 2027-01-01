@@ -1060,6 +1060,39 @@ test('idioma persistente, enlaces localizados y pestañas accesibles por teclado
   }
 });
 
+test('el selector de idioma, las vistas de Insights y los comandos de instalación son accesibles', async () => {
+  const page = await createSitePage({
+    locale: 'en',
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(`${state.url}#insights`);
+    const setup = page.locator('.terminal pre');
+    await expect(setup).toHaveAccessibleName('Local setup');
+    for (const [locale, name] of [
+      ['en', 'English'],
+      ['es', 'Español'],
+    ]) {
+      const option = page.locator(`[data-set-lang="${locale}"]`);
+      await expect(option).toHaveAccessibleName(`${locale.toUpperCase()} · ${name}`);
+    }
+    const savings = page.locator('[data-insight-view="savings"]');
+    await savings.hover();
+    await expect(savings).toHaveCSS('color', 'rgb(0, 90, 158)');
+    await page.locator('[data-set-lang="es"]').click();
+    await expect(setup).toHaveAccessibleName('Instalación local');
+    await page.locator('[data-doc-link]').focus();
+    await page.keyboard.press('Tab');
+    await expect(setup).toBeFocused();
+    await expect(setup).toContainText('npm run db:seed:history');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => setup.evaluate((item) => item.scrollLeft)).toBeGreaterThan(0);
+  } finally {
+    await page.close();
+  }
+});
+
 test('la portada conserva contenido sin JavaScript y funciona sin almacenamiento', async () => {
   const noScript = await createSitePage({ javaScriptEnabled: false });
   const noStorage = await createSitePage({ locale: 'es' });

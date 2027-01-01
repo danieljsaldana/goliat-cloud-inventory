@@ -1879,6 +1879,10 @@
       pre .comment {
         color: #9bb6ce;
       }
+      .terminal pre:focus-visible {
+        outline-color: var(--sky);
+        outline-offset: -4px;
+      }
       pre .prompt {
         color: #57e4ca;
         user-select: none;
@@ -2285,7 +2289,7 @@
         gap: 12px 20px;
       }
     </style>
-    <link rel="stylesheet" href="demo.css?v=fb948d5c5899" />
+    <link rel="stylesheet" href="demo.css?v=9414ffe87828" />
     <link rel="stylesheet" href="admin-demo.css" />
     <link rel="stylesheet" href="insights-demo.css?v=f9575a89a81d" />
   </head>
@@ -2397,10 +2401,10 @@
         </nav>
         <div class="header-actions">
           <div class="language" role="group" aria-label="Language / Idioma">
-            <button type="button" data-set-lang="es" aria-pressed="false" aria-label="Español">
+            <button type="button" data-set-lang="es" aria-pressed="false" aria-label="ES · Español">
               ES
             </button>
-            <button type="button" data-set-lang="en" aria-pressed="true" aria-label="English">
+            <button type="button" data-set-lang="en" aria-pressed="true" aria-label="EN · English">
               EN
             </button>
           </div>
@@ -3446,7 +3450,7 @@
       <section class="section" id="start">
         <div class="container start-layout">
           <div>
-            <span class="eyebrow"
+            <span class="eyebrow" id="setup-label"
               ><span lang="en">Local setup</span><span lang="es">Instalación local</span></span
             >
             <h2 class="section-title">
@@ -3492,7 +3496,11 @@
             <div class="terminal-header" aria-hidden="true">
               <i></i><i></i><i></i><span>goliat-cloud-inventory / bash</span>
             </div>
-            <pre><code><span class="comment" lang="en"># Clone and install</span><span class="comment" lang="es"># Clona e instala</span>
+            <pre
+              tabindex="0"
+              role="region"
+              aria-labelledby="setup-label"
+            ><code><span class="comment" lang="en"># Clone and install</span><span class="comment" lang="es"># Clona e instala</span>
 <span class="prompt">$ </span>git clone https://github.com/danieljsaldana/goliat-cloud-inventory.git
 <span class="prompt">$ </span>cd goliat-cloud-inventory
 <span class="prompt">$ </span>npm ci

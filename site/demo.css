@@ -111,7 +111,7 @@
 }
 .demo-button:hover:not(:disabled) {
   background: var(--accent);
-  color: var(--blue);
+  color: var(--blue-dark);
 }
 .demo-button:disabled {
   opacity: 0.45;
