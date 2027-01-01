@@ -13,7 +13,11 @@ import {
 import { DEFAULT_RULES, parseRules } from '../src/core/insights/rules.js';
 import { estimateSavings, lastClosedMonth } from '../src/core/insights/savings.js';
 import { insightsCsv } from '../src/features/insights/export.js';
-import { trendDateFormat, visibleEntries } from '../src/features/insights/presentation.js';
+import {
+  insightsPath,
+  trendDateFormat,
+  visibleEntries,
+} from '../src/features/insights/presentation.js';
 import { translate } from '../src/core/i18n/translate.js';
 
 const subscriptionId = '12345678-0000-4000-8000-0123456789ab';
@@ -42,6 +46,14 @@ function table(...items) {
   const headers = [...new Set(items.flatMap(Object.keys))];
   return { headers, rows: items.map((item) => headers.map((header) => item[header] ?? '')) };
 }
+
+test('Insights: conserva filtros y moneda sin URLSearchParams.size', (context) => {
+  context.mock.getter(URLSearchParams.prototype, 'size', () => undefined);
+  const pending = { currencies: [], requestedCurrency: 'USD' };
+  assert.equal(insightsPath('savings', pending, 'vm'), '/insights/savings/?filter=vm&currency=USD');
+  assert.equal(insightsPath('overview', pending), '/insights/?currency=USD');
+  assert.equal(insightsPath('changes', pending), '/insights/changes/');
+});
 
 test('Gobernanza: las etiquetas del eje distinguen fechas locales de distintos años', () => {
   const at = (year, day, hour) => ({ date: new Date(year, 0, day, hour).toISOString() });
@@ -183,6 +195,11 @@ test('Cambios: compara referencias ARM dentro de listas sin alterar otros valore
   for (const field of ['networkInterfaces', 'subnetIds', 'privateLinkServiceIds']) {
     const at = (value) =>
       resourceIndex({ resources: table({ ...item, [field]: value }) }).get(item.id.toLowerCase());
+    const list = (...ids) => at(JSON.stringify(ids));
+    assert.equal(difference(list(a, b), list(b.toUpperCase(), a)), null);
+    assert.ok(difference(list(a, a, b), list(a, b)));
+    assert.ok(difference(list(a, b), list(a, a)));
+    assert.ok(difference(list(a, null, b), list(b, null, a)));
     const original = JSON.stringify([a, b, null, 'Text']);
     const before = at(original);
     assert.equal(difference(before, at(JSON.stringify([a.toUpperCase(), b, null, 'Text']))), null);

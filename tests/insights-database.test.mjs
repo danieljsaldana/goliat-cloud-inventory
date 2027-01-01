@@ -654,6 +654,52 @@ test(
 );
 
 test(
+  'PostgreSQL: el orden de las referencias ARM no genera cambios en un punto de conexión privado',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const { catalog, resources } = collectorFixture();
+      const endpoint = resources.find((row) => row.name === 'private');
+      const [group] = endpoint.id.split('/providers/');
+      const target = (name) => `${group}/providers/Microsoft.Storage/storageAccounts/${name}`;
+      const publish = async (day, ids) => {
+        endpoint.properties.privateLinkServiceConnections = ids.map((privateLinkServiceId) => ({
+          properties: { privateLinkServiceId, groupIds: ['blob'] },
+        }));
+        const { snapshot } = buildDocument({ catalog, resources: [endpoint], groups: [] });
+        const { files, metadata } = normalizeAzureSnapshot(
+          snapshot,
+          `2026-04-0${day}T12:00:00.000Z`,
+        );
+        await saveStorageInventory(files, metadata, pool);
+      };
+      const a = target('alpha');
+      const b = target('beta');
+      await publish(1, [a, b]);
+      // The normalizer sorts before comparison, so casing alone moves beta ahead of alpha.
+      await publish(2, [a, b.toUpperCase()]);
+      assert.deepEqual((await getInsights({ view: 'changes' }, pool)).changes, []);
+      await publish(3, [a, target('gamma')]);
+      const { changes } = await getInsights({ view: 'changes' }, pool);
+      const expected = [
+        {
+          field: 'privateLinkServiceIds',
+          before: JSON.stringify([b.toUpperCase(), a]),
+          after: JSON.stringify([a, target('gamma')]),
+        },
+      ];
+      assert.equal(changes.length, 1);
+      assert.deepEqual(changes[0].changes, expected);
+      const { events } = await getResourceHistory(endpoint.id, pool);
+      assert.deepEqual(
+        events.map((event) => event.changes),
+        [expected, []],
+      );
+    });
+  },
+);
+
+test(
   'PostgreSQL: comparar e inspeccionar redes incluye reglas y subredes con cabeceras reordenadas',
   integration,
   async () => {

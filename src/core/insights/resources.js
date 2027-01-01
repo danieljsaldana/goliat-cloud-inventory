@@ -38,16 +38,17 @@ function childCoverage(files) {
 function referenceList(value) {
   try {
     const items = JSON.parse(value);
-    if (Array.isArray(items))
-      return JSON.stringify(
-        items.map((item) =>
-          typeof item === 'string' && armId.test(item) ? item.toLowerCase() : item,
-        ),
-      );
+    if (!Array.isArray(items)) return value;
+    const isReference = (item) => typeof item === 'string' && armId.test(item);
+    const normalized = items.map((item) => (isReference(item) ? item.toLowerCase() : item));
+    // A case-sensitive sort at import can reorder the same ARM references.
+    // Preserve duplicates and the positions of unknown values in legacy lists.
+    if (items.every(isReference)) normalized.sort();
+    return JSON.stringify(normalized);
   } catch {
     // Keep an unparseable legacy value visible in the comparison.
+    return value;
   }
-  return value;
 }
 
 export function readTags(value) {

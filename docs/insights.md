@@ -39,7 +39,7 @@ La [Function](azure-function.md) publica `azure/latest.json`. Programa `npm run 
 
 El servidor examina hasta 90 capturas completas del mismo origen, cuenta de Storage, contenedor y blob. Limita los datos al tenant y a las suscripciones cubiertas por el inventario activo. Compara los recursos por ID ARM sin distinguir mayúsculas y verifica la cobertura de cada suscripción en ambos extremos. Las columnas deben existir en ambas capturas; las etiquetas se comparan por clave, independientemente del orden y las mayúsculas de la clave. Los valores conservan su capitalización.
 
-En AKS, los cambios de tamaño, número de nodos y escalado automático aparecen en el historial del clúster, identificados por grupo de nodos. Las referencias ARM a interfaces de red, subredes y servicios de Private Link también se comparan sin distinguir mayúsculas.
+En AKS, los cambios de tamaño, número de nodos y escalado automático aparecen en el historial del clúster, identificados por grupo de nodos. En las listas de identificadores ARM de interfaces de red, subredes y servicios de Private Link, Insights ignora el orden y las diferencias de mayúsculas. Si cambia un identificador, el historial y el CSV conservan los valores originales.
 
 En las redes virtuales, el historial identifica cada subred por su nombre. En los grupos de seguridad de red (NSG), distingue las reglas personalizadas de las predeterminadas. Por ejemplo, si una regla pasa de `Deny` a `Allow`, el cambio aparece en la tabla, el historial del grupo y el CSV aunque el número de reglas siga siendo el mismo.
 
@@ -105,7 +105,7 @@ Schedule `npm run collect:azure` after each [Function](azure-function.md) public
 
 Insights examines up to 90 complete snapshots from the same feed, storage account, container and blob. History is limited to the active inventory's tenants and subscriptions. Comparisons require coverage at both dates. ARM IDs and tag keys are case-insensitive; tag values keep their original case. A missing resource is an observation at collection time. Snapshots cannot identify the actor or exact time of deletion. Configure database retention separately.
 
-AKS cluster history identifies node pool changes by pool name, including VM size, node count and autoscaling. Network interface, subnet and Private Link service references use case-insensitive ARM IDs.
+AKS cluster history identifies node pool changes by pool name, including VM size, node count and autoscaling. Insights ignores ordering and case in lists of ARM IDs for network interfaces, subnets and Private Link services. When an ID changes, history and CSV retain the original values.
 
 Virtual network history identifies each subnet by name. Network security group (NSG) history distinguishes custom and default rules. For example, a rule changing from `Deny` to `Allow` appears in the table, group history and CSV even when the rule count stays the same.
 

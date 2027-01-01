@@ -9,7 +9,8 @@ export function insightsPath(view, savings, filter) {
   if (filter) params.set('filter', filter);
   const currency = savings.currencies.length > 1 ? savings.currency : savings.requestedCurrency;
   if ((view === 'overview' || view === 'savings') && currency) params.set('currency', currency);
-  return params.size ? `${path}?${params}` : path;
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 export function snapshotLabel(value, localeTag) {
