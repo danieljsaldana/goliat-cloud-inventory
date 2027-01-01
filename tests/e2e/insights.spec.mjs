@@ -3,6 +3,7 @@ import { test, expect } from './support/fixtures.mjs';
 import { E2E_ORIGIN } from './support/constants.mjs';
 import { hoverFirstSector } from './support/pie.mjs';
 import { costPeriod } from '../../src/core/finops/period.js';
+import { changesBetween, resourceIndex } from '../../src/core/insights/resources.js';
 import { lastClosedMonth } from '../../src/core/insights/savings.js';
 
 const insightsView = /\/api\/insights\/\?view=(?:overview|changes|savings|governance)(?:&|$)/;
@@ -331,6 +332,112 @@ test('Insights: muestra importes reales solo para coincidencias y separa las mon
   );
   await expect(page.locator('.insights-metric strong').first()).toContainText('100');
   expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('Insights: busca cambios en subredes y reglas y los identifica en el historial y el CSV', async ({
+  signedInPage: page,
+  locale,
+  t,
+}) => {
+  const { files } = await (await page.request.get('/api/inventory/azure/')).json();
+  const baseline = await (await page.request.get('/api/insights/?view=changes')).json();
+  const before = resourceIndex(files);
+  const rules = files['network-security-rules'];
+  const subnets = files.subnets;
+  const rule = rules.rows.find((row) => row[rules.headers.indexOf('name')] === 'AllowHttps');
+  rule[rules.headers.indexOf('access')] = 'Deny';
+  subnets.rows[0][subnets.headers.indexOf('addressPrefixes')] = '["10.99.0.0/24"]';
+  const scopes = new Set(baseline.subscriptions.map(({ id }) => id.toLowerCase()));
+  const changes = changesBetween(before, resourceIndex(files), scopes);
+  expect(changes).toHaveLength(2);
+  await page.route(insightsView, (route) => route.fulfill({ json: { ...baseline, changes } }));
+  await page.route('**/api/insights/history/**', (route) => {
+    const id = new URL(route.request().url()).searchParams.get('id');
+    const item = changes.find((row) => row.id === id);
+    return route.fulfill({
+      json: { snapshots: 2, events: [{ ...item, date: baseline.runs[0].date }] },
+    });
+  });
+  await page.goto(`/${locale}/insights/changes/`);
+  for (const [kind, field] of [
+    ['securityRule', 'access'],
+    ['subnet', 'addressPrefixes'],
+  ]) {
+    const item = changes.find((row) => row.changes[0].child.kind === kind);
+    const { child, after } = item.changes[0];
+    const label = t(`insights.${kind}Field`, {
+      name: child.name,
+      label: t(`table.columns.${field}`),
+    });
+    await page.locator('.insights-search input').fill(child.name);
+    await expect(page.locator('.insights-diff dt')).toHaveText(label);
+    await expect(page.locator('.insights-diff dd')).toContainText(after);
+    const csv = await download(page, 'changes');
+    expect(csv).toContain(label);
+    expect(csv.split('\r\n')).toHaveLength(2);
+    await page.getByRole('button', { name: item.name, exact: true }).click();
+    const history = page.getByRole('dialog');
+    await expect(history.locator('.insights-diff dt')).toHaveText(label);
+    await expect(history.locator('.insights-diff dd')).toContainText(after);
+    await page.keyboard.press('Escape');
+    await expect(history).toBeHidden();
+  }
+});
+
+test('Insights: reintentar conserva las fechas y la simulación hasta que el usuario las cambie', async ({
+  signedInPage: page,
+  locale,
+  t,
+}) => {
+  const { runs } = await (await page.request.get('/api/insights/')).json();
+  await page.goto(`/${locale}/insights/changes/?rules=open`);
+  const form = page.locator('.insights-form');
+  await form.locator('input').first().fill('owner');
+  await form.locator('[type="submit"]').click();
+  const restore = page.getByRole('button', { name: t('insights.restore') });
+  await expect(restore).toBeVisible();
+  const from = page.getByRole('combobox', { name: t('insights.from'), exact: true });
+  const to = page.getByRole('combobox', { name: t('insights.to'), exact: true });
+  const initial = await from.innerText();
+  await from.click();
+  await page.getByRole('option').last().click();
+  await expect(from).not.toHaveText(initial);
+  const earlier = await from.innerText();
+  const attempts = [];
+  await page.route(insightsView, (route) => {
+    const request = route.request();
+    attempts.push({ url: request.url(), data: request.postDataJSON() });
+    if (attempts.length === 1)
+      return route.fulfill({ status: 503, json: { error: 'insights_unavailable' } });
+    if (attempts.length === 3)
+      return route.fulfill({ status: 404, json: { error: 'snapshot_unavailable' } });
+    return route.continue();
+  });
+  await to.click();
+  await page.getByRole('option').nth(1).click();
+  await expect(page.getByRole('button', { name: t('insights.latestDates') })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.getByRole('button', { name: t('common.retry') }).click();
+  await expect(to).toHaveText(initial);
+  await expect(from).toHaveText(earlier);
+  await expect(restore).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  const params = new URL(attempts[1].url).searchParams;
+  expect(params.get('from')).toBe(runs.at(-1).id);
+  expect(params.get('to')).toBe(runs[1].id);
+  expect(attempts[1].data.rules.requiredTags).toEqual(['owner']);
+  await page.getByRole('button', { name: t('insights.refresh') }).click();
+  await page.getByRole('button', { name: t('insights.latestDates') }).click();
+  await expect(from).toHaveText(initial);
+  await expect(restore).toBeVisible();
+  await page.reload();
+  await expect(restore).toBeVisible();
+  await page.unroute(insightsView);
+  await restore.click();
+  await expect(restore).toBeHidden();
 });
 
 test('Insights: recupera errores, explica un inventario vacío y evita comparar una sola captura', async ({

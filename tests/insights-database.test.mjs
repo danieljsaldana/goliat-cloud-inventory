@@ -88,6 +88,34 @@ test(
 );
 
 test(
+  'PostgreSQL: repetir la inicialización de Insights no bloquea una importación activa',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      await Promise.all([initializeInsights(pool), initializeInsights(pool)]);
+      const indexes = async () =>
+        (
+          await pool.query(
+            `SELECT indexrelid::oid AS id FROM pg_index
+           WHERE indrelid = 'inventory_rows'::regclass ORDER BY indexrelid`,
+          )
+        ).rows;
+      const before = await indexes();
+      const writer = await pool.connect();
+      try {
+        await writer.query('BEGIN');
+        await writer.query('LOCK TABLE inventory_rows IN ROW EXCLUSIVE MODE');
+        await initializeInsights(pool);
+        assert.deepEqual(await indexes(), before);
+      } finally {
+        await writer.query('ROLLBACK');
+        writer.release();
+      }
+    });
+  },
+);
+
+test(
   'PostgreSQL: historial atómico, idempotente y acotado por fecha, recurso y suscripción',
   integration,
   async () => {
@@ -238,6 +266,85 @@ test(
       assert.deepEqual(queries, []);
       const signal = AbortSignal.abort();
       await assert.rejects(read('overview', { signal }), { name: 'AbortError' });
+    });
+  },
+);
+
+test(
+  'PostgreSQL: las vistas simultáneas comparten el análisis y esperan sin retener conexiones',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      await initializeInsights(pool);
+      await seedHistory(demoFrame, 3, pool, testing);
+      const expected = await getInsights({}, pool);
+      const firstRead = Promise.withResolvers();
+      const resume = Promise.withResolvers();
+      const released = Promise.withResolvers();
+      const owner = new AbortController();
+      const follower = new AbortController();
+      const queries = [];
+      const views = ['overview', 'changes', 'governance', 'savings', undefined];
+      const state = { catalogs: 0, active: 0, released: 0 };
+      const measured = {
+        async connect() {
+          const db = await pool.connect();
+          state.active++;
+          return {
+            async query(sql, params) {
+              if (sql.includes('WITH head AS')) state.catalogs++;
+              if (sql.includes('json_agg(r.payload')) {
+                queries.push(params[2]);
+                if (queries.length === 1) {
+                  firstRead.resolve();
+                  await resume.promise;
+                }
+              }
+              return db.query(sql, params);
+            },
+            release(discard) {
+              db.release(discard);
+              state.active--;
+              if (++state.released === views.length + 1) released.resolve();
+            },
+          };
+        },
+      };
+      // Stop the first resource read until all other transactions have ended.
+      // The timeout breaks a potential deadlock if a waiter retains its client.
+      const timeout = setTimeout(() => resume.resolve(), 10000);
+      const first = getInsights({ signal: owner.signal }, measured);
+      await firstRead.promise;
+      const canceled = getInsights({ signal: follower.signal }, measured);
+      const readers = views.map((view) => getInsights({ view }, measured));
+      try {
+        await released.promise;
+        assert.equal(state.catalogs, views.length + 2);
+        assert.equal(state.active, 1);
+        assert.deepEqual(queries, [null]);
+        follower.abort();
+        await assert.rejects(canceled, { name: 'AbortError' });
+        owner.abort();
+      } finally {
+        clearTimeout(timeout);
+        resume.resolve();
+      }
+      await assert.rejects(first, { name: 'AbortError' });
+      const [overview, changes, governance, savings, all] = await Promise.all(readers);
+      assert.equal(state.active, 0);
+      assert.equal(queries.length, 3);
+      assert.deepEqual(queries.slice(0, 2), [null, null]);
+      assert.ok(queries[2].includes('storage-accounts'));
+      assert.deepEqual(all, expected);
+      assert.deepEqual(overview.trend, expected.trend);
+      assert.ok(!('findings' in overview.governance));
+      assert.deepEqual(changes.changes, expected.changes);
+      assert.deepEqual(governance.governance, expected.governance);
+      assert.deepEqual(savings.opportunities, expected.opportunities);
+      changes.changes[0].name = 'edited';
+      assert.deepEqual(overview.changes, expected.changes);
+      assert.deepEqual(await getInsights({}, measured), expected);
+      assert.equal(queries.length, 3);
     });
   },
 );
@@ -505,6 +612,93 @@ test(
       ]);
       const across = await getInsights({ from: first.runId, to: last.runId }, pool);
       assert.deepEqual(across.changes[0].changes, [expected[0]]);
+    });
+  },
+);
+
+test(
+  'PostgreSQL: comparar e inspeccionar redes incluye reglas y subredes con cabeceras reordenadas',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const { catalog, resources } = collectorFixture();
+      const vnet = resources.find((row) => row.name === 'vnet');
+      const nsg = resources.find((row) => row.name === 'nsg');
+      const other = structuredClone(nsg);
+      other.id = other.id.replace('rg-demo', 'rg-other');
+      other.resourceGroup = 'rg-other';
+      const publish = async (day, legacy) => {
+        const { snapshot } = buildDocument({ catalog, resources: [nsg, other, vnet], groups: [] });
+        const { files, metadata } = normalizeAzureSnapshot(
+          snapshot,
+          `2026-04-0${day}T12:00:00.000Z`,
+        );
+        if (legacy) {
+          for (const file of [files.subnets, files['network-security-rules']]) {
+            file.headers.unshift(file.headers.pop());
+            for (const row of file.rows) row.unshift(row.pop());
+          }
+        }
+        await saveStorageInventory(files, metadata, pool);
+      };
+      await publish(1, true);
+      await publish(2, false);
+      await initializeInsights(pool);
+      const index = await pool.query(`SELECT to_regclass('inventory_rows_network_parent') AS name`);
+      assert.equal(index.rows[0].name, 'inventory_rows_network_parent');
+      nsg.properties.securityRules[0].properties.access = 'Allow';
+      vnet.properties.subnets[0].properties.addressPrefix = '10.0.1.0/24';
+      await publish(3, false);
+      const comparison = await getInsights({ view: 'changes' }, pool);
+      const rule = [
+        {
+          child: { kind: 'securityRule', name: 'Custom' },
+          field: 'access',
+          before: 'Deny',
+          after: 'Allow',
+        },
+      ];
+      const subnet = [
+        {
+          child: { kind: 'subnet', name: 'app' },
+          field: 'addressPrefixes',
+          before: '["10.0.0.0/24"]',
+          after: '["10.0.1.0/24"]',
+        },
+      ];
+      assert.equal(comparison.changes.length, 2);
+      for (const [resource, expected] of [
+        [nsg, rule],
+        [vnet, subnet],
+      ]) {
+        const changed = comparison.changes.find(({ id }) => id === resource.id);
+        assert.equal(changed.kind, 'modified');
+        assert.deepEqual(changed.changes, expected);
+        const history = await getResourceHistory(resource.id.toUpperCase(), pool);
+        assert.deepEqual(
+          history.events.map(({ changes }) => changes),
+          [expected, []],
+        );
+      }
+      assert.equal((await getResourceHistory(other.id, pool)).events.length, 1);
+      nsg.properties.defaultSecurityRules[0].properties.priority = 65001;
+      vnet.properties.subnets[0].properties.privateEndpointNetworkPolicies = 'Enabled';
+      await publish(4, true);
+      const latest = await getInsights({}, pool);
+      assert.equal(latest.resources, 3);
+      assert.equal(latest.changes.length, 2);
+      for (const [resource, kind, field] of [
+        [nsg, 'defaultSecurityRule', 'priority'],
+        [vnet, 'subnet', 'privateEndpointNetworkPolicies'],
+      ]) {
+        const change = latest.changes.find(({ id }) => id === resource.id);
+        assert.equal(change.changes.length, 1);
+        assert.equal(change.changes[0].child.kind, kind);
+        assert.equal(change.changes[0].field, field);
+        const history = await getResourceHistory(resource.id, pool);
+        assert.equal(history.events.length, 3);
+        assert.deepEqual(history.events[0].changes, change.changes);
+      }
     });
   },
 );

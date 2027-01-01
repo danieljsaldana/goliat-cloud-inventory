@@ -13,11 +13,11 @@ export class InsightError extends Error {
   }
 }
 
-export function getInsights(
+export async function getInsights(
   { from, to, scope = '', preview, view, signal } = {},
   pool = getPool(),
 ) {
-  return transaction(
+  const { base, finish } = await transaction(
     async (db) => {
       signal?.throwIfAborted();
       const { runs, subscriptions, demo } = await readCatalog(db);
@@ -32,7 +32,7 @@ export function getInsights(
         ...settings,
         rules,
       };
-      if (!runs.length) return base;
+      if (!runs.length) return { base };
       const end = to ? runs.findIndex((run) => run.id === to) : 0;
       const start = from ? runs.findIndex((run) => run.id === from) : end + 1;
       if (end < 0 || start < 0) throw new InsightError('snapshot_unavailable', 404);
@@ -47,7 +47,7 @@ export function getInsights(
       const common = new Set(
         [...scopes].filter((id) => current.scopes.has(id) && past?.scopes.has(id)),
       );
-      const analysis = await analyzeSnapshots(db, pool, {
+      const finish = await analyzeSnapshots(db, pool, {
         current,
         past,
         common,
@@ -58,18 +58,23 @@ export function getInsights(
         signal,
       });
       return {
-        ...base,
-        from: past?.id || null,
-        to: current.id,
-        comparable: Boolean(common.size),
-        excluded: past ? scopes.size - common.size : 0,
-        covered: scope ? current.scopes.has(scope) : current.scopes.size > 0,
-        ...analysis,
+        finish,
+        base: {
+          ...base,
+          from: past?.id || null,
+          to: current.id,
+          comparable: Boolean(common.size),
+          excluded: past ? scopes.size - common.size : 0,
+          covered: scope ? current.scopes.has(scope) : current.scopes.size > 0,
+        },
       };
     },
     pool,
     { readOnly: true },
   );
+  // A concurrent reader may own part of the analysis. It never needs to
+  // compete with its waiters for PostgreSQL connections.
+  return finish ? { ...base, ...(await finish()) } : base;
 }
 
 export function getResourceHistory(resourceId, pool = getPool()) {

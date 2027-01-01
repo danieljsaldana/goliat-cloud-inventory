@@ -40,8 +40,9 @@ export function fieldText(value, t) {
   return value;
 }
 
-export function changeLabel({ field, pool }, t) {
+export function changeLabel({ field, pool, child }, t) {
   const label = columnLabel(field, t);
+  if (child) return t(`insights.${child.kind}Field`, { name: child.name, label });
   return pool && field !== 'poolName' ? t('insights.poolField', { pool, label }) : label;
 }
 

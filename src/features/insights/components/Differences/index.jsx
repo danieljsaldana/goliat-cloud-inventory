@@ -7,7 +7,9 @@ export default function Differences({ changes }) {
   return (
     <dl className="insights-diff">
       {changes.map((change) => (
-        <div key={`${change.pool || ''}:${change.field}`}>
+        <div
+          key={JSON.stringify([change.pool, change.child?.kind, change.child?.name, change.field])}
+        >
           <dt>{changeLabel(change, t)}</dt>
           <dd>
             <span>

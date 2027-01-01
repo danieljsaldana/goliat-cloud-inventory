@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { changesBetween, difference, resourceIndex } from '../src/core/insights/resources.js';
 import { evaluateGovernance } from '../src/core/insights/governance.js';
-import { analysisCache } from '../server/insights/cache.mjs';
+import { analysisBatch, analysisCache } from '../server/insights/cache.mjs';
 import { opportunities } from '../server/insights/opportunities.mjs';
 import { getLogger } from '../server/logging/logger.mjs';
 import {
@@ -57,6 +57,41 @@ test('Gobernanza: las etiquetas del eje distinguen fechas locales de distintos a
     assert.match(acrossYears.format(new Date(last.date)), /2027/);
     assert.equal(acrossYears.resolvedOptions().hour, undefined);
   }
+});
+
+test('Insights: los errores y cancelaciones liberan las claves pendientes para reintentar', async () => {
+  const pool = {};
+  const cache = analysisCache(pool);
+  const error = new Error('unavailable');
+  const fail = () => {
+    throw error;
+  };
+  const owner = analysisBatch(pool);
+  const other = analysisBatch(pool);
+  const results = [];
+  const save = (value) => results.push(value);
+  owner.schedule('changes', fail, save);
+  owner.schedule('summary', () => 1, save);
+  other.schedule('summary', () => 2, save);
+  other.schedule('savings', () => 3, save);
+  await other.run();
+  await assert.rejects(owner.run(), error);
+  await assert.rejects(other.wait(), error);
+  assert.deepEqual(results, [3]);
+  assert.equal(cache.pending.size, 0);
+  const controller = new AbortController();
+  const canceled = analysisBatch(pool, controller.signal);
+  canceled.schedule('changes', fail, save);
+  controller.abort();
+  await assert.rejects(canceled.run(), { name: 'AbortError' });
+  assert.equal(cache.pending.size, 0);
+  const retry = analysisBatch(pool);
+  retry.schedule('changes', () => 4, save);
+  retry.schedule('summary', () => 5, save);
+  await retry.run();
+  await retry.wait();
+  assert.deepEqual(results, [3, 4, 5]);
+  assert.equal(cache.pending.size, 0);
 });
 
 test('Insights: la caché aísla bases, copia los resultados y limita entradas, filas y bytes', () => {
@@ -191,6 +226,80 @@ test('Cambios: asocia los grupos de nodos por clúster y nombre en búsquedas y 
   const csv = insightsCsv('changes', { runs: [] }, {}, entries, t);
   assert.ok(csv.includes('Grupo de nodos gpu · Tamaño de la máquina virtual'));
   assert.ok(csv.includes('Grupo de nodos cpu · Tamaño de la máquina virtual'));
+});
+
+test('Cambios: subredes y reglas usan el ID del padre, el tipo y el nombre del hijo', () => {
+  const group = resource('shared', 'Microsoft.Network/networkSecurityGroups');
+  const network = resource('shared', 'Microsoft.Network/virtualNetworks');
+  const other = resource('shared', group.type, 'other');
+  const rule = (parent, name, access, kind = 'securityRules') => ({
+    id: `${parent.id}/${kind}/${name}`,
+    name,
+    access,
+  });
+  const subnet = (name, networkSecurityGroupId) => ({
+    id: `${network.id}/subnets/${name}`,
+    name,
+    networkSecurityGroupId,
+  });
+  const at = (rules, subnets) =>
+    resourceIndex({
+      resources: table(group, network, other),
+      'network-security-rules': table(...rules, rule(other, 'api', 'Allow')),
+      subnets: table(...subnets),
+    });
+  const rules = [rule(group, 'api', 'Deny'), rule(group, 'api', 'Allow', 'defaultSecurityRules')];
+  const before = at(rules, [subnet('front', group.id)]);
+  const compare = (after) => changesBetween(before, after, new Set([subscriptionId]));
+  assert.deepEqual(
+    compare(at([rules[1], rule(group, 'API', 'Deny')], [subnet('FRONT', group.id.toUpperCase())])),
+    [],
+  );
+  const changes = compare(
+    at(
+      [rule(group, 'api', 'Allow'), rule(group, 'api', 'Deny', 'defaultSecurityRules')],
+      [subnet('front', other.id)],
+    ),
+  );
+  assert.equal(changes.length, 2);
+  assert.deepEqual(changes[0].changes, [
+    {
+      child: { kind: 'securityRule', name: 'api' },
+      field: 'access',
+      before: 'Deny',
+      after: 'Allow',
+    },
+    {
+      child: { kind: 'defaultSecurityRule', name: 'api' },
+      field: 'access',
+      before: 'Allow',
+      after: 'Deny',
+    },
+  ]);
+  assert.deepEqual(changes[1].changes, [
+    {
+      child: { kind: 'subnet', name: 'front' },
+      field: 'networkSecurityGroupId',
+      before: group.id,
+      after: other.id,
+    },
+  ]);
+  const replacement = compare(at(rules, [subnet('back', group.id)]));
+  assert.deepEqual(replacement[0].changes, [
+    { child: { kind: 'subnet', name: 'front' }, field: 'name', before: 'front', after: null },
+    { child: { kind: 'subnet', name: 'back' }, field: 'name', before: null, after: 'back' },
+  ]);
+  assert.deepEqual(visibleEntries(changes, '', 'subred front', t), [changes[1]]);
+  const es = insightsCsv('changes', { runs: [] }, {}, changes, t);
+  assert.ok(es.includes('Regla de seguridad api · Acceso'));
+  assert.ok(es.includes('Regla de seguridad predeterminada api · Acceso'));
+  const en = (key, values) => translate('en', key, values);
+  assert.deepEqual(visibleEntries(changes, '', 'security rule api', en), [changes[0]]);
+  assert.ok(
+    insightsCsv('changes', { runs: [] }, {}, changes, en).includes(
+      'Subnet front · Network security group ID',
+    ),
+  );
 });
 
 test('Insights: las etiquetas distinguen valor vacío, ausente y desconocido', () => {

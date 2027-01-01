@@ -103,6 +103,15 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
     /^\/subscriptions\/[^/]+\/resourcegroups\/([^/]+)\/providers\/microsoft\.containerservice\/managedclusters\/([^/]+)$/i.exec(
       resourceId,
     );
+  const network =
+    /\/providers\/microsoft\.network\/(virtualnetworks|networksecuritygroups)\/[^/]+$/i.exec(
+      resourceId,
+    );
+  const childReports = {
+    virtualnetworks: 'subnets',
+    networksecuritygroups: 'network-security-rules',
+  };
+  const childReport = network ? childReports[network[1].toLowerCase()] : null;
   const { rows } = await db.query(
     `WITH legacy AS MATERIALIZED (
        SELECT run_id, report_id, headers,
@@ -120,8 +129,15 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
      SELECT r.run_id, r.report_id, p.headers, r.payload, r.row_index
      FROM inventory_rows r JOIN inventory_reports p USING (run_id, report_id)
      WHERE r.run_id = ANY($1::uuid[]) AND r.scope_id = ANY($2::varchar[])
-       AND p.headers->>-1 = 'id' AND r.payload->>-1 ILIKE '/subscriptions/%'
-       AND lower(r.payload->>-1) = lower($3)
+      AND p.headers->>-1 = 'id' AND r.payload->>-1 ILIKE '/subscriptions/%'
+      AND lower(r.payload->>-1) = lower($3)
+     UNION ALL
+     SELECT r.run_id, r.report_id, p.headers, r.payload, r.row_index
+     FROM inventory_rows r JOIN inventory_reports p USING (run_id, report_id)
+     WHERE r.run_id = ANY($1::uuid[]) AND r.scope_id = ANY($2::varchar[])
+       AND r.report_id IN ('subnets', 'network-security-rules') AND r.report_id = $6
+       AND p.headers->>-1 = 'id'
+       AND lower(regexp_replace(r.payload->>-1, '/[^/]+/[^/]+$', '')) = lower($3)
      UNION ALL
      SELECT r.run_id, r.report_id, p.headers, r.payload, r.row_index
      FROM inventory_rows r JOIN inventory_reports p USING (run_id, report_id)
@@ -142,7 +158,9 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
      FROM legacy p CROSS JOIN LATERAL (
        SELECT payload, row_index FROM inventory_rows
        WHERE run_id = p.run_id AND report_id = p.report_id
-         AND scope_id = ANY($2::varchar[]) AND lower(payload->>p.col) = lower($3)
+         AND scope_id = ANY($2::varchar[])
+         AND (lower(payload->>p.col) = lower($3)
+           OR (p.report_id = $6 AND lower(regexp_replace(payload->>p.col, '/[^/]+/[^/]+$', '')) = lower($3)))
        -- Keep the fallback scoped to each legacy report, even in a mixed database.
        OFFSET 0
      ) r
@@ -153,6 +171,7 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
       resourceId,
       cluster?.[1] ?? null,
       cluster?.[2] ?? null,
+      childReport,
     ],
   );
   const files = new Map();

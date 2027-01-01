@@ -13,6 +13,8 @@ Abre `/es/insights/` y selecciona una suscripción. El filtro se comparte con In
 
 Cuando hay importes en varias monedas, el selector de moneda aparece en Resumen y Ahorro. La selección se conserva al navegar entre ambas vistas. Puedes copiar la URL para conservar el filtro de categoría o regla; la suscripción se guarda en el navegador.
 
+Si una consulta falla, «Reintentar» conserva las fechas y la simulación de reglas. Si una captura ya no está disponible, elige «Comparar las últimas capturas» para actualizar las dos fechas.
+
 «Exportar CSV» incluye todas las filas que coinciden con la búsqueda y el filtro, incluidas las de otras páginas. En Cambios hay una fila por propiedad modificada. En Resumen se exporta la serie de gobernanza, el número de suscripciones con cobertura por fecha y los indicadores de la última captura seleccionada. Si una fecha carece de cobertura, el recuento de recursos queda en blanco. Los ficheros usan UTF-8 y fechas ISO 8601.
 
 ## Probar la demostración
@@ -38,6 +40,8 @@ La [Function](azure-function.md) publica `azure/latest.json`. Programa `npm run 
 El servidor examina hasta 90 capturas completas del mismo origen, cuenta de Storage, contenedor y blob. Limita los datos al tenant y a las suscripciones cubiertas por el inventario activo. Compara los recursos por ID ARM sin distinguir mayúsculas y verifica la cobertura de cada suscripción en ambos extremos. Las columnas deben existir en ambas capturas; las etiquetas se comparan por clave, independientemente del orden y las mayúsculas de la clave. Los valores conservan su capitalización.
 
 En AKS, los cambios de tamaño, número de nodos y escalado automático aparecen en el historial del clúster, identificados por grupo de nodos. Las referencias ARM a interfaces de red, subredes y servicios de Private Link también se comparan sin distinguir mayúsculas.
+
+En las redes virtuales, el historial identifica cada subred por su nombre. En los grupos de seguridad de red (NSG), distingue las reglas personalizadas de las predeterminadas. Por ejemplo, si una regla pasa de `Deny` a `Allow`, el cambio aparece en la tabla, el historial del grupo y el CSV aunque el número de reglas siga siendo el mismo.
 
 La Function solo recoge recursos de suscripciones `Enabled`. Una suscripción en otro estado, por ejemplo `Warned` o `PastDue`, aparece sin cobertura. Sus recursos no se cuentan como bajas. El historial vuelve a marcar una primera observación cuando se recupera la cobertura. Si varían las suscripciones cubiertas, incluso manteniendo el mismo número, el gráfico omite la variación de puntuación. Si falta el identificador de tenant, se puede consultar la captura activa, pero no se enlaza con las anteriores.
 
@@ -87,6 +91,8 @@ Open `/en/insights/` and select a subscription. Inventory uses the same filter. 
 
 When costs are available in multiple currencies, Overview and Savings hub share a currency selector. Copy the URL to keep a category or rule filter. The browser stores your subscription selection.
 
+After a failed request, **Retry** keeps the selected dates and any simulated rules. If a snapshot is no longer available, select **Compare latest snapshots** to reset the dates.
+
 CSV exports cover all filtered rows across pages. Changes are exported as one row per modified property. Overview exports the governance series, the subscription count covered on each date and the latest snapshot's indicators. The resource count is blank on dates with no coverage.
 
 `GET` and `POST /api/insights/` accept an optional `view` parameter: `overview`, `changes`, `savings` or `governance`. Overview returns governance metrics and the trend. Governance also includes failed checks by resource. Omit `view` for the full analysis. Each request checks current access, coverage and rules before reusing results for immutable snapshots.
@@ -98,6 +104,8 @@ Schedule `npm run collect:azure` after each [Function](azure-function.md) public
 Insights examines up to 90 complete snapshots from the same feed, storage account, container and blob. History is limited to the active inventory's tenants and subscriptions. Comparisons require coverage at both dates. ARM IDs and tag keys are case-insensitive; tag values keep their original case. A missing resource is an observation at collection time. Snapshots cannot identify the actor or exact time of deletion. Configure database retention separately.
 
 AKS cluster history identifies node pool changes by pool name, including VM size, node count and autoscaling. Network interface, subnet and Private Link service references use case-insensitive ARM IDs.
+
+Virtual network history identifies each subnet by name. Network security group (NSG) history distinguishes custom and default rules. For example, a rule changing from `Deny` to `Allow` appears in the table, group history and CSV even when the rule count stays the same.
 
 Upgrade the [Function](azure-function.md) to collect disk ownership. Earlier versions left `managedBy` blank. Insights excludes disks from savings when ownership was not collected and compares ownership only between two snapshots that collected it. Other properties remain comparable. Paid plans include `WorkflowStandard`, `Premium0V3`, `PremiumMV3` and `PremiumMV4`.
 

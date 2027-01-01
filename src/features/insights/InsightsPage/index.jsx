@@ -210,9 +210,19 @@ export default function InsightsPage({ view, inventory, access, subscription, se
           title={t('insights.unavailable')}
           description={t('insights.errorHelp')}
         >
-          <Button variant="outline" onClick={state.reset}>
+          <Button variant="outline" onClick={state.refetch}>
             {t('common.retry')}
           </Button>
+          {state.hasDates && (
+            <Button variant="outline" onClick={() => state.setDates({})}>
+              {t('insights.latestDates')}
+            </Button>
+          )}
+          {state.preview && (
+            <Button variant="outline" onClick={() => applyRules(null)}>
+              {t('insights.restore')}
+            </Button>
+          )}
           {subscription && (
             <Button variant="outline" onClick={() => setSubscription('')}>
               {t('subscriptions.all')}

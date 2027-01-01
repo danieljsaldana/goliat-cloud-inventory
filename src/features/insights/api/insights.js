@@ -8,12 +8,17 @@ const count = (value) => Number.isSafeInteger(value) && value >= 0;
 const score = (value) => value === null || (count(value) && value <= 100);
 const resource = (item) => typeof item?.id === 'string' && typeof item.subscriptionId === 'string';
 const fieldValue = (value) => value === null || typeof value === 'string';
+const validChild = (child) =>
+  ['subnet', 'securityRule', 'defaultSecurityRule'].includes(child?.kind) &&
+  typeof child.name === 'string' &&
+  Boolean(child.name);
 const differences = (item) =>
   list(
     item.changes,
     (change) =>
       typeof change?.field === 'string' &&
       (change.pool === undefined || typeof change.pool === 'string') &&
+      (change.child === undefined || validChild(change.child)) &&
       fieldValue(change.before) &&
       fieldValue(change.after),
   );

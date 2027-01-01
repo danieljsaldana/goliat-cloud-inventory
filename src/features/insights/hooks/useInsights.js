@@ -35,11 +35,8 @@ export function useInsights({ view, scope, demo, loading }) {
     ...result,
     loading: loading || result.loading,
     preview: Boolean(demo && preview),
+    hasDates: Boolean(dates.from || dates.to),
     setDates,
     simulate,
-    reset() {
-      simulate(null);
-      setDates({});
-    },
   };
 }

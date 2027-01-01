@@ -11,6 +11,11 @@ const context = new Set([
 ]);
 const armLists = new Set(['networkInterfaces', 'subnetIds', 'privateLinkServiceIds']);
 const armId = /^\/subscriptions\/[^/]+\//i;
+const networkKinds = {
+  subnets: 'subnet',
+  securityrules: 'securityRule',
+  defaultsecurityrules: 'defaultSecurityRule',
+};
 
 function referenceList(value) {
   try {
@@ -71,8 +76,39 @@ function addPools(index, file) {
     if (!resource) continue;
     const fields = new Map();
     addFields(fields, row);
-    resource.pools ??= new Map();
-    resource.pools.set(poolName.toLowerCase(), { name: poolName, fields });
+    resource.children ??= new Map();
+    resource.children.set(poolName.toLowerCase(), { kind: 'pool', name: poolName, fields });
+  }
+}
+
+// Network child IDs include the full parent path. A name alone would merge
+// identically named rules in different groups, or a default and a custom rule.
+function addNetworkChildren(index, report, file) {
+  const { columns, addFields } = layout(file.headers, [
+    'location',
+    'virtualNetwork',
+    'networkSecurityGroup',
+    'ruleType',
+  ]);
+  const subnet = report === 'subnets';
+  const type = subnet
+    ? 'microsoft.network/virtualnetworks'
+    : 'microsoft.network/networksecuritygroups';
+  for (const row of file.rows) {
+    const id = row[columns.id];
+    const match = /^(.*)\/(subnets|securityRules|defaultSecurityRules)\/([^/]+)$/i.exec(id);
+    if (!match) continue;
+    const path = match[2].toLowerCase();
+    if (subnet !== (path === 'subnets')) continue;
+    const parent = index.get(match[1].toLowerCase());
+    if (!parent || parent.info.type.toLowerCase() !== type) continue;
+    const scope = row[columns.subscriptionId];
+    if (scope && scope.toLowerCase() !== parent.info.subscriptionId.toLowerCase()) continue;
+    const kind = networkKinds[path];
+    const fields = new Map();
+    addFields(fields, row);
+    parent.children ??= new Map();
+    parent.children.set(id.toLowerCase(), { kind, name: row[columns.name] || match[3], fields });
   }
 }
 
@@ -110,6 +146,10 @@ export function resourceIndex(files, { diskOwnershipCollected = true } = {}) {
   }
   for (const [report, file] of Object.entries(files)) {
     if (report === 'resources' || !file.headers.includes('id')) continue;
+    if (report === 'subnets' || report === 'network-security-rules') {
+      addNetworkChildren(index, report, file);
+      continue;
+    }
     const detail = layout(file.headers, omit);
     for (const row of file.rows) {
       const resource = index.get(row[detail.columns.id]?.toLowerCase());
@@ -120,28 +160,35 @@ export function resourceIndex(files, { diskOwnershipCollected = true } = {}) {
   return index;
 }
 
-function poolDifferences(before = new Map(), after = new Map()) {
-  const changes = [];
+function compareFields(changes, before, after, identity) {
+  for (const [field, value] of after) {
+    const previous = before.get(field);
+    if (previous === undefined || previous === value) continue;
+    // Azure can vary the casing of related ARM IDs (managedBy, subnetId, etc.).
+    // Keep tag values and ordinary strings case-sensitive.
+    if (armId.test(value) && previous.toLowerCase() === value.toLowerCase()) continue;
+    if (armLists.has(field) && referenceList(previous) === referenceList(value)) continue;
+    changes.push({ ...identity, field, before: previous, after: value });
+  }
+}
+
+function compareChildren(changes, before = new Map(), after = new Map()) {
   for (const key of new Set([...before.keys(), ...after.keys()])) {
     const previous = before.get(key);
     const current = after.get(key);
-    const pool = (current || previous).name;
+    const { kind, name } = current || previous;
+    const identity = kind === 'pool' ? { pool: name } : { child: { kind, name } };
     if (!previous || !current) {
       changes.push({
-        pool,
-        field: 'poolName',
+        ...identity,
+        field: kind === 'pool' ? 'poolName' : 'name',
         before: previous?.name ?? null,
         after: current?.name ?? null,
       });
       continue;
     }
-    for (const [field, value] of current.fields) {
-      const old = previous.fields.get(field);
-      if (old !== undefined && old !== value)
-        changes.push({ pool, field, before: old, after: value });
-    }
+    compareFields(changes, previous.fields, current.fields, identity);
   }
-  return changes;
 }
 
 export function difference(before, after) {
@@ -149,16 +196,8 @@ export function difference(before, after) {
   if (!before || !after)
     return { ...(after || before).info, kind: after ? 'added' : 'removed', changes: [] };
   const changes = [];
-  for (const [field, value] of after.fields) {
-    const previous = before.fields.get(field);
-    if (previous === undefined || previous === value) continue;
-    // Azure can vary the casing of related ARM IDs (managedBy, subnetId, etc.).
-    // Keep tag values and ordinary strings case-sensitive.
-    if (armId.test(value) && previous.toLowerCase() === value.toLowerCase()) continue;
-    if (armLists.has(field) && referenceList(previous) === referenceList(value)) continue;
-    changes.push({ field, before: previous, after: value });
-  }
-  if (before.pools || after.pools) changes.push(...poolDifferences(before.pools, after.pools));
+  compareFields(changes, before.fields, after.fields);
+  if (before.children || after.children) compareChildren(changes, before.children, after.children);
   if (before.tagsJson !== after.tagsJson) {
     const oldTags = readTags(before.tagsJson);
     const newTags = readTags(after.tagsJson);
