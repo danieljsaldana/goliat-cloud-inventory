@@ -13,21 +13,24 @@ export async function readCatalog(db) {
        WHERE h.provider = 'azure'
      ), recent AS (
        SELECT r.id, r.generated_at, r.created_at, r.metadata->>'source' AS source, r.id = h.id AS active,
-              r.metadata->'diskOwnershipCollected' = 'true'::jsonb AS ownership_collected
-       FROM inventory_runs r CROSS JOIN head h
+              r.metadata->'diskOwnershipCollected' = 'true'::jsonb AS ownership_collected,
+              c.headers ?& ARRAY['id', 'subscriptionId', 'type'] AS identifiable
+       FROM inventory_runs r
+       JOIN inventory_reports c ON c.run_id = r.id AND c.report_id = 'resources'
+       CROSS JOIN head h
        WHERE r.provider = h.provider AND r.generated_at <= h.generated_at
          AND r.metadata->>'source' IS NOT DISTINCT FROM h.metadata->>'source'
          AND (r.metadata->'storage'->>'accountUrl') IS NOT DISTINCT FROM (h.metadata->'storage'->>'accountUrl')
          AND (r.metadata->'storage'->>'container') IS NOT DISTINCT FROM (h.metadata->'storage'->>'container')
          AND (r.metadata->'storage'->>'blob') IS NOT DISTINCT FROM (h.metadata->'storage'->>'blob')
          AND r.metadata->>'complete' = 'true'
-         AND EXISTS (SELECT 1 FROM inventory_reports WHERE run_id = r.id AND report_id = 'resources')
        ORDER BY active DESC, r.generated_at DESC, r.created_at DESC, r.id DESC LIMIT $1
      ), ordered AS (
        SELECT *, row_number() OVER (ORDER BY active DESC, generated_at DESC, created_at DESC, id DESC)::int AS position
        FROM recent
      )
-     SELECT r.id, r.generated_at, r.active, r.source, r.ownership_collected, r.position, p.headers, i.payload
+     SELECT r.id, r.generated_at, r.active, r.source, r.ownership_collected, r.identifiable,
+            r.position, p.headers, i.payload
      FROM ordered r JOIN inventory_reports p ON p.run_id = r.id AND p.report_id = 'subscriptions'
      JOIN inventory_rows i ON i.run_id = p.run_id AND i.report_id = p.report_id
      ORDER BY r.position, i.row_index`,
@@ -42,9 +45,9 @@ export async function readCatalog(db) {
     if (!item.subscriptionId) continue;
     const scope = item.subscriptionId.toLowerCase();
     const tenant = item.tenantId?.toLowerCase() || '';
-    // collectAzure only visits Enabled subscriptions. A catalogue entry for any
-    // other state (including Warned and PastDue) is not an empty inventory.
-    const available = item.state === 'Enabled';
+    // collectAzure only visits Enabled subscriptions. Legacy reports without
+    // the columns required by resourceIndex also lack resource coverage.
+    const available = item.state === 'Enabled' && row.identifiable;
     if (row.active) {
       subscriptions.push({
         id: item.subscriptionId,
@@ -82,7 +85,8 @@ export async function readFrame(db, run, scope, reports) {
          AND r.scope_id = ANY ($2::varchar[])
      ) AS items
      FROM inventory_reports p
-     WHERE p.run_id = $1 AND (p.headers ? 'id' OR p.report_id = 'aks-node-pools')
+     WHERE p.run_id = $1 AND p.headers ? 'subscriptionId'
+       AND (p.headers ? 'id' OR p.report_id = 'aks-node-pools')
        AND ($3::varchar[] IS NULL OR p.report_id = ANY ($3))
      ORDER BY p.report_id`,
     [run.id, scopes, reports],
@@ -111,7 +115,9 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
     virtualnetworks: 'subnets',
     networksecuritygroups: 'network-security-rules',
   };
-  const childReport = network ? childReports[network[1].toLowerCase()] : null;
+  const childReport = network
+    ? childReports[network[1].toLowerCase()]
+    : cluster && 'aks-node-pools';
   const { rows } = await db.query(
     `WITH legacy AS MATERIALIZED (
        SELECT run_id, report_id, headers,
@@ -164,6 +170,11 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
        -- Keep the fallback scoped to each legacy report, even in a mixed database.
        OFFSET 0
      ) r
+     UNION ALL
+     -- Retain the identity columns even when the last child was removed.
+     SELECT run_id, report_id, headers, NULL, NULL
+     FROM inventory_reports
+     WHERE run_id = ANY($1::uuid[]) AND report_id = $6 AND headers ? 'subscriptionId'
      ORDER BY report_id, row_index`,
     [
       valid.map((run) => run.id),
@@ -179,7 +190,7 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
     if (!files.has(row.run_id)) files.set(row.run_id, {});
     const reports = files.get(row.run_id);
     reports[row.report_id] ??= { headers: row.headers, rows: [] };
-    reports[row.report_id].rows.push(row.payload);
+    if (row.payload !== null) reports[row.report_id].rows.push(row.payload);
   }
   const frames = new Map();
   for (const { id, diskOwnershipCollected } of valid) {

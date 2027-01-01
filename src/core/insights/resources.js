@@ -16,6 +16,24 @@ const networkKinds = {
   securityrules: 'securityRule',
   defaultsecurityrules: 'defaultSecurityRule',
 };
+const networkParents = {
+  subnets: 'microsoft.network/virtualnetworks',
+  'network-security-rules': 'microsoft.network/networksecuritygroups',
+};
+const poolIdentity = ['subscriptionId', 'resourceGroup', 'cluster', 'poolName'];
+
+// An identifiable report with zero matching rows is evidence of an empty
+// collection. A missing report or identity column tells us nothing about it.
+function childCoverage(files) {
+  const covered = new Set();
+  for (const [report, type] of Object.entries(networkParents)) {
+    if (files[report]?.headers.includes('id')) covered.add(type);
+  }
+  const pools = files['aks-node-pools'];
+  if (pools && poolIdentity.every((name) => pools.headers.includes(name)))
+    covered.add('microsoft.containerservice/managedclusters');
+  return covered;
+}
 
 function referenceList(value) {
   try {
@@ -73,10 +91,9 @@ function addPools(index, file) {
     if (!subscriptionId || !resourceGroup || !cluster || !poolName) continue;
     const id = `/subscriptions/${subscriptionId}/resourceGroups/${resourceGroup}/providers/Microsoft.ContainerService/managedClusters/${cluster}`;
     const resource = index.get(id.toLowerCase());
-    if (!resource) continue;
+    if (!resource?.children) continue;
     const fields = new Map();
     addFields(fields, row);
-    resource.children ??= new Map();
     resource.children.set(poolName.toLowerCase(), { kind: 'pool', name: poolName, fields });
   }
 }
@@ -91,9 +108,7 @@ function addNetworkChildren(index, report, file) {
     'ruleType',
   ]);
   const subnet = report === 'subnets';
-  const type = subnet
-    ? 'microsoft.network/virtualnetworks'
-    : 'microsoft.network/networksecuritygroups';
+  const type = networkParents[report];
   for (const row of file.rows) {
     const id = row[columns.id];
     const match = /^(.*)\/(subnets|securityRules|defaultSecurityRules)\/([^/]+)$/i.exec(id);
@@ -101,13 +116,12 @@ function addNetworkChildren(index, report, file) {
     const path = match[2].toLowerCase();
     if (subnet !== (path === 'subnets')) continue;
     const parent = index.get(match[1].toLowerCase());
-    if (!parent || parent.info.type.toLowerCase() !== type) continue;
+    if (!parent?.children || parent.info.type.toLowerCase() !== type) continue;
     const scope = row[columns.subscriptionId];
     if (scope && scope.toLowerCase() !== parent.info.subscriptionId.toLowerCase()) continue;
     const kind = networkKinds[path];
     const fields = new Map();
     addFields(fields, row);
-    parent.children ??= new Map();
     parent.children.set(id.toLowerCase(), { kind, name: row[columns.name] || match[3], fields });
   }
 }
@@ -117,6 +131,7 @@ function addNetworkChildren(index, report, file) {
 export function resourceIndex(files, { diskOwnershipCollected = true } = {}) {
   const index = new Map();
   if (!files.resources) return index;
+  const covered = childCoverage(files);
   // An empty legacy managedBy cell meant "not queried". Leave the field
   // absent so differences only compare ownership when both dates cover it.
   const omit = diskOwnershipCollected ? [] : ['managedBy'];
@@ -138,6 +153,7 @@ export function resourceIndex(files, { diskOwnershipCollected = true } = {}) {
         type,
       },
       fields,
+      children: covered.size && covered.has(type.toLowerCase()) ? new Map() : undefined,
       // Keep the original text. Savings does not need tags, and the other
       // views can parse them one resource at a time instead of retaining a
       // second representation of every tag across two full inventories.
@@ -172,7 +188,7 @@ function compareFields(changes, before, after, identity) {
   }
 }
 
-function compareChildren(changes, before = new Map(), after = new Map()) {
+function compareChildren(changes, before, after) {
   for (const key of new Set([...before.keys(), ...after.keys()])) {
     const previous = before.get(key);
     const current = after.get(key);
@@ -197,7 +213,7 @@ export function difference(before, after) {
     return { ...(after || before).info, kind: after ? 'added' : 'removed', changes: [] };
   const changes = [];
   compareFields(changes, before.fields, after.fields);
-  if (before.children || after.children) compareChildren(changes, before.children, after.children);
+  if (before.children && after.children) compareChildren(changes, before.children, after.children);
   if (before.tagsJson !== after.tagsJson) {
     const oldTags = readTags(before.tagsJson);
     const newTags = readTags(after.tagsJson);

@@ -302,6 +302,56 @@ test('Cambios: subredes y reglas usan el ID del padre, el tipo y el nombre del h
   );
 });
 
+test('Cambios: cada informe de hijos distingue una identidad desconocida de una lista vacía', () => {
+  const network = resource('net', 'Microsoft.Network/virtualNetworks');
+  const group = resource('group', 'Microsoft.Network/networkSecurityGroups');
+  const cluster = resource('cluster', 'Microsoft.ContainerService/managedClusters');
+  const reports = {
+    subnets: table({ id: `${network.id}/subnets/app` }),
+    'network-security-rules': table({ id: `${group.id}/securityRules/allow` }),
+    'aks-node-pools': table({
+      subscriptionId,
+      resourceGroup: cluster.resourceGroup,
+      cluster: cluster.name,
+      poolName: 'system',
+    }),
+  };
+  const at = (files, location = 'east') =>
+    resourceIndex({
+      resources: table(...[network, group, cluster].map((item) => ({ ...item, location }))),
+      ...files,
+    });
+  const full = at(reports);
+  const compare = (a, b) => changesBetween(a, b, new Set([subscriptionId]));
+  assert.deepEqual(compare(at({}), full), []);
+  assert.deepEqual(compare(full, at({})), []);
+  const empty = Object.fromEntries(
+    Object.entries(reports).map(([name, { headers }]) => [name, { headers, rows: [] }]),
+  );
+  assert.deepEqual(
+    compare(at(empty), full).map((item) => item.changes[0].after),
+    ['app', 'allow', 'system'],
+  );
+  for (const [name, expected] of [
+    ['subnets', ['allow', 'system']],
+    ['network-security-rules', ['app', 'system']],
+    ['aks-node-pools', ['app', 'allow']],
+  ]) {
+    const report = reports[name];
+    for (const missing of report.headers) {
+      const partial = {
+        ...empty,
+        [name]: { headers: report.headers.filter((h) => h !== missing), rows: [] },
+      };
+      const changes = compare(full, at(partial, 'west'));
+      assert.equal(changes.length, 3);
+      assert.ok(changes.every((item) => item.changes[0].field === 'location'));
+      const removed = changes.flatMap((item) => item.changes.slice(1).map((c) => c.before));
+      assert.deepEqual(removed, expected);
+    }
+  }
+});
+
 test('Insights: las etiquetas distinguen valor vacío, ausente y desconocido', () => {
   const item = resource('vm-api');
   const at = (tags_json) =>

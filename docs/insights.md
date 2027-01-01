@@ -43,6 +43,8 @@ En AKS, los cambios de tamaño, número de nodos y escalado automático aparecen
 
 En las redes virtuales, el historial identifica cada subred por su nombre. En los grupos de seguridad de red (NSG), distingue las reglas personalizadas de las predeterminadas. Por ejemplo, si una regla pasa de `Deny` a `Allow`, el cambio aparece en la tabla, el historial del grupo y el CSV aunque el número de reglas siga siendo el mismo.
 
+Si una captura antigua carece de las columnas que identifican las subredes, las reglas o los grupos de nodos, Insights omite la comparación de esos elementos y sigue comparando las propiedades del recurso principal. Una lista vacía con las columnas necesarias sí permite detectar que se retiró el último elemento. Si faltan `id`, `subscriptionId` o `type` en el propio informe `resources`, la captura queda sin cobertura de recursos.
+
 La Function solo recoge recursos de suscripciones `Enabled`. Una suscripción en otro estado, por ejemplo `Warned` o `PastDue`, aparece sin cobertura. Sus recursos no se cuentan como bajas. El historial vuelve a marcar una primera observación cuando se recupera la cobertura. Si varían las suscripciones cubiertas, incluso manteniendo el mismo número, el gráfico omite la variación de puntuación. Si falta el identificador de tenant, se puede consultar la captura activa, pero no se enlaza con las anteriores.
 
 Una ausencia significa que el recurso dejó de aparecer en el inventario. La fecha indica cuándo se observó el cambio. Las capturas no identifican al autor ni permiten confirmar la hora de eliminación. Con una sola captura se pueden evaluar ahorro y gobernanza; las comparaciones requieren dos. El límite de consulta no borra filas: define una política de retención de PostgreSQL adecuada para tu organización.
@@ -106,6 +108,8 @@ Insights examines up to 90 complete snapshots from the same feed, storage accoun
 AKS cluster history identifies node pool changes by pool name, including VM size, node count and autoscaling. Network interface, subnet and Private Link service references use case-insensitive ARM IDs.
 
 Virtual network history identifies each subnet by name. Network security group (NSG) history distinguishes custom and default rules. For example, a rule changing from `Deny` to `Allow` appears in the table, group history and CSV even when the rule count stays the same.
+
+If an older snapshot lacks the columns needed to identify subnets, rules or node pools, Insights skips those comparisons and still compares the parent resource’s properties. An empty list with the required columns can show the removal of the last item. A snapshot lacks resource coverage if its `resources` report omits `id`, `subscriptionId` or `type`.
 
 Upgrade the [Function](azure-function.md) to collect disk ownership. Earlier versions left `managedBy` blank. Insights excludes disks from savings when ownership was not collected and compares ownership only between two snapshots that collected it. Other properties remain comparable. Paid plans include `WorkflowStandard`, `Premium0V3`, `PremiumMV3` and `PremiumMV4`.
 

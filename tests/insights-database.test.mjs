@@ -487,6 +487,43 @@ test(
 );
 
 test(
+  'PostgreSQL: un catálogo sin las columnas de identidad interrumpe la cobertura de recursos',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const { catalog, resources } = collectorFixture();
+      const [vm] = resources;
+      const publish = async (day, missing) => {
+        const { snapshot } = buildDocument({ catalog, resources: [vm], groups: [] });
+        const report = snapshot.reports.find((item) => item.id === 'resources');
+        report.headers = report.headers.filter((key) => key !== missing);
+        const date = `2026-03-0${day}T12:00:00.000Z`;
+        const { files, metadata } = normalizeAzureSnapshot(snapshot, date);
+        return saveStorageInventory(files, metadata, pool);
+      };
+      await publish(1);
+      await publish(2, 'id');
+      await publish(3, 'subscriptionId');
+      await publish(4, 'type');
+      await publish(5);
+      const data = await getInsights({}, pool);
+      assert.equal(data.comparable, false);
+      assert.deepEqual(data.changes, []);
+      assert.deepEqual(
+        data.trend.map((point) => point.resources),
+        [1, null, null, null, 1],
+      );
+      const history = await getResourceHistory(vm.id, pool);
+      assert.equal(history.snapshots, 2);
+      assert.deepEqual(
+        history.events.map((event) => event.kind),
+        ['observed', 'observed'],
+      );
+    });
+  },
+);
+
+test(
   'PostgreSQL: una captura oculta por suscripción o tenant rompe la continuidad sin revelar su fecha',
   integration,
   async () => {
@@ -698,6 +735,60 @@ test(
         const history = await getResourceHistory(resource.id, pool);
         assert.equal(history.events.length, 3);
         assert.deepEqual(history.events[0].changes, change.changes);
+      }
+    });
+  },
+);
+
+test(
+  'PostgreSQL: el historial y la comparación distinguen hijos sin identificar y listas vacías',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const { catalog, resources } = collectorFixture();
+      const parents = resources.filter((item) => ['vnet', 'nsg', 'aks'].includes(item.name));
+      const identities = [
+        ['subnets', 'id'],
+        ['network-security-rules', 'id'],
+        ['aks-node-pools', 'poolName'],
+      ];
+      const publish = async (day, mode) => {
+        const { snapshot } = buildDocument({ catalog, resources: parents, groups: [] });
+        for (const [name, column] of identities) {
+          const report = snapshot.reports.find((item) => item.id === name);
+          if (mode === 'legacy') report.headers = report.headers.filter((key) => key !== column);
+          if (mode === 'empty') report.rows = [];
+        }
+        const { files, metadata } = normalizeAzureSnapshot(
+          snapshot,
+          `2026-04-0${day}T12:00:00.000Z`,
+        );
+        return saveStorageInventory(files, metadata, pool);
+      };
+      await publish(1, 'full');
+      await publish(2, 'legacy');
+      assert.deepEqual((await getInsights({ view: 'changes' }, pool)).changes, []);
+      await publish(3, 'full');
+      assert.deepEqual((await getInsights({}, pool)).changes, []);
+      await publish(4, 'empty');
+      const removed = (await getInsights({}, pool)).changes;
+      await publish(5, 'full');
+      const added = (await getInsights({ view: 'changes' }, pool)).changes;
+      for (const { id, name } of parents) {
+        const removal = removed.find((item) => item.id === id).changes;
+        const addition = added.find((item) => item.id === id).changes;
+        assert.equal(removal.length, name === 'nsg' ? 2 : 1);
+        assert.ok(removal.every((field) => field.before && field.after === null));
+        assert.deepEqual(
+          addition,
+          removal.map((field) => ({ ...field, before: null, after: field.before })),
+        );
+        const history = await getResourceHistory(id.toUpperCase(), pool);
+        assert.equal(history.snapshots, 5);
+        assert.deepEqual(
+          history.events.map((event) => event.changes),
+          [addition, removal, []],
+        );
       }
     });
   },
