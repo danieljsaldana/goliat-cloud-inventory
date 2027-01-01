@@ -400,6 +400,15 @@ for (const [locale, width] of [
       await expect(panel.locator('.insight-sample')).toHaveText(/74\/100/);
       await page.keyboard.press('End');
       await expect(panel.locator('.insight-sample')).toHaveText(/2027.*93\/100/);
+      // Scrolling a focused chart under a stationary mouse can emit pointerenter.
+      const firstPoint = panel.locator('.insight-point').first();
+      await firstPoint.dispatchEvent('pointerenter', { pointerType: 'mouse' });
+      await expect(panel.locator('.insight-sample')).toHaveText(/2027.*93\/100/);
+      await firstPoint.hover();
+      await expect(panel.locator('.insight-sample')).toHaveText(/2026.*71\/100/);
+      await expect(panel.locator('.insight-point').last()).toBeFocused();
+      await page.mouse.move(1, 1);
+      await expect(panel.locator('.insight-sample')).toHaveText(/2027.*93\/100/);
       const overview = await csv('overview');
       assert.equal(overview.length, 13);
       assert.ok(overview.at(-1).endsWith('"4","218","93","13","1153.25","13839.00","EUR"'));
@@ -1081,6 +1090,7 @@ test('Insights: la flecha deja margen en suscripciones y fechas, también en mó
     const panel = page.locator('#insights-panel');
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      const widths = new Set();
       for (const key of ['scope', 'from', 'to']) {
         const select = panel.locator(`[data-control="${key}"]`);
         await expect(select).toBeVisible();
@@ -1088,8 +1098,12 @@ test('Insights: la flecha deja margen en suscripciones y fechas, también en mó
           const style = getComputedStyle(element);
           const ctx = document.createElement('canvas').getContext('2d');
           ctx.font = style.font;
-          const text = ctx.measureText(element.selectedOptions[0].textContent).width;
+          if (style.letterSpacing !== 'normal') ctx.letterSpacing = style.letterSpacing;
+          const text = Math.max(
+            ...Array.from(element.options, (option) => ctx.measureText(option.textContent).width),
+          );
           return {
+            width: element.clientWidth,
             available: element.clientWidth - parseFloat(style.paddingLeft) - text,
             reserved: parseFloat(style.paddingRight),
             position: style.backgroundPositionX,
@@ -1098,7 +1112,9 @@ test('Insights: la flecha deja margen en suscripciones y fechas, también en mó
         assert.match(metrics.position, /100% - 10px|right 10px/);
         assert.ok(metrics.reserved >= 36);
         assert.ok(metrics.available >= metrics.reserved, `${key} at ${width}px`);
+        widths.add(metrics.width);
       }
+      if (width <= 540) assert.equal(widths.size, 1);
     }
     await page.emulateMedia({ forcedColors: 'active' });
     const scope = panel.locator('[data-control="scope"]');

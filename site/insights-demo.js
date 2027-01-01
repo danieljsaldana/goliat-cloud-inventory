@@ -41,8 +41,9 @@ function scoreChart(trend, label, date) {
     control.style.setProperty('--score', `${entry.score ?? 0}%`);
     control.append(node('span', entry.score ?? '—'));
     control.addEventListener('focus', inspect);
-    control.addEventListener('pointerenter', () => {
-      readout.textContent = text;
+    // Keyboard focus can scroll a different bar under a stationary pointer.
+    control.addEventListener('pointermove', () => {
+      if (readout.textContent !== text) readout.textContent = text;
     });
     control.addEventListener('keydown', (event) => {
       const target = {

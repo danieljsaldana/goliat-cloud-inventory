@@ -99,9 +99,11 @@
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
-.demo-field:has([data-control='scope']) {
-  flex: 0 1 240px;
-  max-width: min(100%, 240px);
+@media (width > 540px) {
+  .demo-field:has([data-control='scope']) {
+    flex: 0 1 240px;
+    max-width: min(100%, 240px);
+  }
 }
 .demo-mobile-view {
   display: none;
@@ -596,6 +598,9 @@
   }
 }
 @media (max-width: 360px) {
+  .demo-field select[data-control='scope'] {
+    letter-spacing: -0.035em;
+  }
   .dashboard .app-tabs {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
