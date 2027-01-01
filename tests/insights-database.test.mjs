@@ -161,6 +161,123 @@ test(
 );
 
 test(
+  'PostgreSQL: cada vista consulta solo sus informes y reutiliza resultados por captura, ámbito y reglas',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      await initializeInsights(pool);
+      await seedHistory(demoFrame, DEMO_DAYS, pool, testing);
+      const queries = [];
+      const measured = {
+        async connect() {
+          const db = await pool.connect();
+          return {
+            query(sql, params) {
+              if (sql.includes('json_agg(r.payload')) queries.push(params[2]);
+              return db.query(sql, params);
+            },
+            release: (discard) => db.release(discard),
+          };
+        },
+      };
+      const read = (view, options) => getInsights({ view, ...options }, measured);
+      const all = await getInsights({}, pool);
+      const candidates = await read('savings');
+      assert.deepEqual(candidates.opportunities, all.opportunities);
+      assert.ok(!('trend' in candidates) && !('changes' in candidates));
+      assert.equal(queries.length, 1);
+      assert.ok(queries[0].includes('managed-disks') && !queries[0].includes('aks'));
+      queries.length = 0;
+      const changes = await read('changes');
+      assert.deepEqual(changes.changes, all.changes);
+      assert.ok(!('governance' in changes) && !('opportunities' in changes));
+      assert.deepEqual(queries.splice(0), [null, null]);
+      const overview = await read('overview');
+      assert.deepEqual(overview.trend, all.trend);
+      assert.equal(overview.governance.score, all.governance.score);
+      assert.ok(!('findings' in overview.governance));
+      assert.equal(queries.length, 12);
+      assert.ok(
+        queries.every((reports) => reports.includes('web-apps') && !reports.includes('aks')),
+      );
+      queries.length = 0;
+      const governance = await read('governance');
+      assert.deepEqual(governance.governance, all.governance);
+      assert.deepEqual(governance.trend, all.trend);
+      assert.ok(!('changes' in governance) && !('opportunities' in governance));
+      assert.equal(queries.length, 1);
+      assert.ok(queries[0].includes('storage-accounts'));
+      queries.length = 0;
+      assert.deepEqual(await read(), all);
+      for (const view of ['overview', 'changes', 'savings', 'governance']) await read(view);
+      assert.deepEqual(queries, []);
+      const alternate = await read('changes', { from: all.runs[7].id });
+      assert.equal(alternate.from, all.runs[7].id);
+      assert.deepEqual(queries.splice(0), [null, null]);
+      const preview = { ...DEFAULT_RULES, requiredTags: ['owner'] };
+      const simulated = await read('overview', { preview });
+      assert.notEqual(simulated.governance.score, all.governance.score);
+      assert.equal(queries.length, 12);
+      assert.ok(queries.every((reports) => reports !== null));
+      queries.length = 0;
+      assert.deepEqual(await read(), all);
+      await storeRules(preview, 0, pool);
+      const shared = await read('overview');
+      assert.equal(shared.version, 1);
+      assert.deepEqual(shared.trend, simulated.trend);
+      assert.deepEqual(queries, []);
+      const scope = all.opportunities[0].subscriptionId.toLowerCase();
+      const scoped = await read('savings', { scope });
+      assert.deepEqual(
+        scoped.opportunities,
+        all.opportunities.filter((item) => item.subscriptionId.toLowerCase() === scope),
+      );
+      assert.equal(queries.length, 1);
+      queries.length = 0;
+      assert.deepEqual(await read('savings', { scope }), scoped);
+      assert.deepEqual(queries, []);
+      const signal = AbortSignal.abort();
+      await assert.rejects(read('overview', { signal }), { name: 'AbortError' });
+    });
+  },
+);
+
+test(
+  'PostgreSQL: una nueva cabecera restringe datos históricos aunque ya estén en caché',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const now = new Date('2026-03-15T12:00:00Z');
+      for (const offset of [2, 1]) {
+        const { files, metadata } = demoFrame(offset, now);
+        await saveStorageInventory(files, metadata, pool);
+      }
+      const original = await getInsights({}, pool);
+      const { files, metadata } = demoFrame(0, now);
+      const [active] = records(files.subscriptions);
+      files.subscriptions.rows = files.subscriptions.rows.slice(0, 1);
+      await saveStorageInventory(files, metadata, pool);
+      const limited = await getInsights({ to: original.to }, pool);
+      assert.equal(limited.from, original.from);
+      assert.equal(limited.subscriptions.length, 1);
+      assert.ok(limited.resources > 0 && limited.resources < original.resources);
+      assert.ok(limited.trend.every((p) => p.coveredSubscriptions === 1));
+      for (const list of [limited.changes, limited.opportunities, limited.governance.findings]) {
+        assert.ok(list.every((item) => item.subscriptionId === active.subscriptionId));
+      }
+      const fresh = await getInsights({ to: original.to, scope: active.subscriptionId }, pool);
+      assert.deepEqual(limited.trend, fresh.trend);
+      assert.deepEqual(limited.governance, fresh.governance);
+      assert.deepEqual(limited.opportunities, fresh.opportunities);
+      assert.deepEqual(limited.changes, fresh.changes);
+      await assert.rejects(getInsights({ scope: original.subscriptions[1].id }, pool), {
+        status: 400,
+      });
+    });
+  },
+);
+
+test(
   'PostgreSQL: limita el historial a 90 capturas y permite comparar fuera de los 12 puntos del gráfico',
   integration,
   async () => {
@@ -258,6 +375,62 @@ test(
           [1, true],
         ],
       );
+    });
+  },
+);
+
+test(
+  'PostgreSQL: una captura oculta por suscripción o tenant rompe la continuidad sin revelar su fecha',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const { catalog, resources } = collectorFixture();
+      const [active, other] = catalog;
+      const vm = resources[0];
+      async function publish(day, subscription, size) {
+        vm.properties.hardwareProfile.vmSize = size;
+        const { snapshot } = buildDocument({
+          catalog: [subscription],
+          resources: subscription === other ? [] : [vm],
+          groups: [],
+        });
+        const date = `2026-03-0${day}T12:00:00.000Z`;
+        const { files, metadata } = normalizeAzureSnapshot(snapshot, date);
+        const { runId } = await saveStorageInventory(files, metadata, pool);
+        return { id: runId, date };
+      }
+      const first = await publish(1, active, 'A');
+      const excluded = await publish(2, other, 'B');
+      const middle = await publish(3, active, 'C');
+      const moved = await publish(4, { ...active, tenantId: randomUUID() }, 'hidden');
+      const restored = await publish(5, active, 'D');
+      const latest = await publish(6, active, 'E');
+      const data = await getInsights({}, pool);
+      assert.deepEqual(data.runs, [latest, restored, middle, first]);
+      assert.deepEqual(
+        data.trend.map((p) => p.date),
+        data.runs.map((r) => r.date).reverse(),
+      );
+      const history = await getResourceHistory(vm.id, pool);
+      assert.equal(history.snapshots, 4);
+      assert.deepEqual(
+        history.events.map(({ date, kind }) => [date, kind]),
+        [
+          [latest.date, 'modified'],
+          [restored.date, 'observed'],
+          [middle.date, 'observed'],
+          [first.date, 'observed'],
+        ],
+      );
+      assert.deepEqual(history.events[0].changes, [{ field: 'vmSize', before: 'D', after: 'E' }]);
+      const response = JSON.stringify({ data, history });
+      for (const { id, date } of [excluded, moved]) {
+        assert.ok(!response.includes(id) && !response.includes(date));
+        await assert.rejects(getInsights({ from: id }, pool), { status: 404 });
+      }
+      assert.ok(!response.includes('"position"') && !response.includes('hidden'));
+      const explicit = await getInsights({ from: first.id, to: restored.id }, pool);
+      assert.deepEqual(explicit.changes[0].changes, [{ field: 'vmSize', before: 'A', after: 'D' }]);
     });
   },
 );

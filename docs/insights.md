@@ -68,6 +68,8 @@ Los administradores autorizados de Entra ID pueden guardar reglas compartidas pa
 | `POST /api/insights/`            | JSON `{ "rules": … }`. Simulación de solo lectura con sesión demo e inventario de prueba.                         |
 | `PUT /api/admin/insights/rules/` | JSON `{ "version": …, "rules": … }`. Administrador de Entra ID; `409` si la versión cambió.                       |
 
+En `GET` y `POST /api/insights/`, el parámetro opcional `view` limita los resultados a una vista: `overview`, `changes`, `savings` o `governance`. Resumen incluye las métricas de gobernanza y su evolución; el detalle de incumplimientos se devuelve en Gobernanza. Omite `view` para recibir el análisis completo.
+
 Las lecturas usan el mismo control de acceso que Inventario. Los cuerpos JSON admiten hasta 8192 bytes. Las respuestas son privadas y sin caché HTTP. Los parámetros no seleccionan endpoints de Azure.
 
 ## English
@@ -82,6 +84,8 @@ Open `/en/insights/` and select a subscription. Inventory uses the same filter. 
 When costs are available in multiple currencies, Overview and Savings hub share a currency selector. Copy the URL to keep a category or rule filter. The browser stores your subscription selection.
 
 CSV exports cover all filtered rows across pages. Changes are exported as one row per modified property. Overview exports the governance series, the subscription count covered on each date and the latest snapshot's indicators. The resource count is blank on dates with no coverage.
+
+`GET` and `POST /api/insights/` accept an optional `view` parameter: `overview`, `changes`, `savings` or `governance`. Overview returns governance metrics and the trend. Governance also includes failed checks by resource. Omit `view` for the full analysis. Each request checks current access, coverage and rules before reusing results for immutable snapshots.
 
 ### Azure history
 

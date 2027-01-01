@@ -22,6 +22,18 @@ export function snapshotLabel(value, localeTag) {
   }).format(new Date(value));
 }
 
+export function trendDateFormat(trend, localeTag) {
+  const first = new Date(trend[0].date);
+  const last = new Date(trend.at(-1).date);
+  if (first.toDateString() === last.toDateString())
+    return new Intl.DateTimeFormat(localeTag, { hour: '2-digit', minute: '2-digit' });
+  return new Intl.DateTimeFormat(localeTag, {
+    day: 'numeric',
+    month: 'short',
+    year: first.getFullYear() === last.getFullYear() ? undefined : 'numeric',
+  });
+}
+
 export function fieldText(value, t) {
   if (value === null) return t('insights.absent');
   if (value === '') return t('insights.emptyValue');

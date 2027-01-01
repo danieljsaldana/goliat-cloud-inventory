@@ -13,12 +13,12 @@ function readPreview() {
   }
 }
 
-export function useInsights(scope, demo, loading) {
+export function useInsights({ view, scope, demo, loading }) {
   const [preview, setPreview] = useState(readPreview);
   const [dates, setDates] = useState({});
   const load = useCallback(
-    (signal) => loadInsights({ ...dates, scope, preview: demo && preview }, signal),
-    [dates, scope, demo, preview],
+    (signal) => loadInsights({ view, ...dates, scope, preview: demo && preview }, signal),
+    [view, dates, scope, demo, preview],
   );
   const result = useAsyncResource(load, { enabled: !loading, preserveData: true });
 

@@ -101,7 +101,8 @@ export function downloadInsights(view, data, savings, rows, t) {
     type: 'text/csv;charset=utf-8;',
   });
   const link = document.createElement('a');
-  link.download = `goliat-${data.demo ? 'demo-' : ''}${view}-${data.trend.at(-1).date.slice(0, 10)}.csv`;
+  const date = data.runs.find((run) => run.id === data.to).date;
+  link.download = `goliat-${data.demo ? 'demo-' : ''}${view}-${date.slice(0, 10)}.csv`;
   link.href = URL.createObjectURL(blob);
   document.body.append(link);
   link.click();

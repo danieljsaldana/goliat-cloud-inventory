@@ -1,9 +1,8 @@
 import { getPool, transaction } from '../db.mjs';
 import { readRules } from './settings.mjs';
-import { readCatalog, readFrame, readResourceFrames } from './repository.mjs';
-import { changesBetween, difference } from './resources.mjs';
-import { evaluateGovernance } from './governance.mjs';
-import { opportunities } from './opportunities.mjs';
+import { readCatalog, readResourceFrames } from './repository.mjs';
+import { difference } from './resources.mjs';
+import { analyzeSnapshots } from './analysis.mjs';
 
 const TREND_LENGTH = 12;
 
@@ -14,9 +13,13 @@ export class InsightError extends Error {
   }
 }
 
-export function getInsights({ from, to, scope = '', preview, signal } = {}, pool = getPool()) {
+export function getInsights(
+  { from, to, scope = '', preview, view, signal } = {},
+  pool = getPool(),
+) {
   return transaction(
     async (db) => {
+      signal?.throwIfAborted();
       const { runs, subscriptions, demo } = await readCatalog(db);
       const settings = await readRules(db);
       if (preview && !demo) throw new InsightError('preview_unavailable', 403);
@@ -38,50 +41,30 @@ export function getInsights({ from, to, scope = '', preview, signal } = {}, pool
       const current = runs[end];
       const past = runs[start];
       const series = runs.slice(end, end + TREND_LENGTH);
-      const coverage = (run) => (scope ? Number(run.scopes.has(scope)) : run.scopes.size);
-      const frames = new Map();
-      const trend = [];
-      for (const run of new Set([...series, ...(past ? [past] : [])])) {
-        signal?.throwIfAborted();
-        const full = run === current || run === past;
-        const frame = await readFrame(db, run, scope, full);
-        const governance = evaluateGovernance(frame, rules, run === current);
-        if (full) frames.set(run.id, { frame, governance });
-        if (series.includes(run)) {
-          const coveredSubscriptions = coverage(run);
-          trend.push({
-            date: run.date,
-            score: governance.score,
-            resources: coveredSubscriptions ? frame.size : null,
-            coveredSubscriptions,
-            matchesCoverage:
-              coveredSubscriptions === coverage(current) &&
-              (Boolean(scope) || [...run.scopes.keys()].every((id) => current.scopes.has(id))),
-          });
-        }
-      }
-      const { frame, governance } = frames.get(current.id);
       const scopes = scope
         ? new Set([scope])
         : new Set([...current.scopes.keys(), ...(past?.scopes.keys() || [])]);
       const common = new Set(
         [...scopes].filter((id) => current.scopes.has(id) && past?.scopes.has(id)),
       );
-      const previous = frames.get(past?.id);
+      const analysis = await analyzeSnapshots(db, pool, {
+        current,
+        past,
+        common,
+        series,
+        rules,
+        scope,
+        view,
+        signal,
+      });
       return {
         ...base,
         from: past?.id || null,
         to: current.id,
         comparable: Boolean(common.size),
         excluded: past ? scopes.size - common.size : 0,
-        covered: coverage(current) > 0,
-        resources: frame.size,
-        changes: changesBetween(previous?.frame, frame, common),
-        previousScore:
-          common.size && common.size === scopes.size ? previous.governance.score : null,
-        governance,
-        trend: trend.reverse(),
-        opportunities: opportunities(frame),
+        covered: scope ? current.scopes.has(scope) : current.scopes.size > 0,
+        ...analysis,
       };
     },
     pool,
@@ -103,7 +86,7 @@ export function getResourceHistory(resourceId, pool = getPool()) {
         if (!run.scopes.has(scope)) continue;
         const current = frames.get(run.id);
         const previous = runs[index + 1];
-        if (!previous?.scopes.has(scope)) {
+        if (!previous?.scopes.has(scope) || previous.position !== run.position + 1) {
           if (current) events.push({ date: run.date, kind: 'observed', changes: [] });
           continue;
         }

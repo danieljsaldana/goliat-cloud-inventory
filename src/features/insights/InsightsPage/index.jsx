@@ -58,7 +58,12 @@ export default function InsightsPage({ view, inventory, access, subscription, se
   const [editing, setEditing] = useState(() => params.get('rules') === 'open');
   const [resource, setResource] = useState(null);
   const demo = access.demo && inventory.metadata?.source === 'demo-seed';
-  const state = useInsights(subscription, demo, inventory.loading && !inventory.metadata);
+  const state = useInsights({
+    view,
+    scope: subscription,
+    demo,
+    loading: inventory.loading && !inventory.metadata,
+  });
   const { error } = state;
   const loading = state.loading || inventory.loading;
   const data = state.data?.scope === subscription.toLowerCase() ? state.data : null;

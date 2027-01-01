@@ -22,11 +22,14 @@ export async function readCatalog(db) {
          AND r.metadata->>'complete' = 'true'
          AND EXISTS (SELECT 1 FROM inventory_reports WHERE run_id = r.id AND report_id = 'resources')
        ORDER BY active DESC, r.generated_at DESC, r.created_at DESC, r.id DESC LIMIT $1
+     ), ordered AS (
+       SELECT *, row_number() OVER (ORDER BY active DESC, generated_at DESC, created_at DESC, id DESC)::int AS position
+       FROM recent
      )
-     SELECT r.id, r.generated_at, r.active, r.source, p.headers, i.payload
-     FROM recent r JOIN inventory_reports p ON p.run_id = r.id AND p.report_id = 'subscriptions'
+     SELECT r.id, r.generated_at, r.active, r.source, r.position, p.headers, i.payload
+     FROM ordered r JOIN inventory_reports p ON p.run_id = r.id AND p.report_id = 'subscriptions'
      JOIN inventory_rows i ON i.run_id = p.run_id AND i.report_id = p.report_id
-     ORDER BY r.active DESC, r.generated_at DESC, r.created_at DESC, r.id DESC, i.row_index`,
+     ORDER BY r.position, i.row_index`,
     [HISTORY_LIMIT],
   );
   if (!rows[0]?.active) return { runs: [], subscriptions: [], demo: false };
@@ -51,31 +54,40 @@ export async function readCatalog(db) {
     }
     // Never expose an older run (even its date) if its entire scope has left the feed.
     if (!row.active && (!tenant || allowed.get(scope) !== tenant)) continue;
-    // Keep gaps in an authorized subscription's history, even if it is the only one.
+    // Number before filtering: a hidden snapshot still breaks continuity. Only
+    // the service sees the position; the public catalogue contains id and date.
     if (!result.has(row.id))
-      result.set(row.id, { id: row.id, date: row.generated_at.toISOString(), scopes: new Map() });
+      result.set(row.id, {
+        id: row.id,
+        date: row.generated_at.toISOString(),
+        position: row.position,
+        scopes: new Map(),
+      });
     if (available) result.get(row.id).scopes.set(scope, item.subscriptionId);
   }
   return { runs: [...result.values()], subscriptions, demo: rows[0].source === SEED_SOURCE };
 }
 
-export async function readFrame(db, run, scope, full) {
+export async function readFrame(db, run, scope, reports) {
   const scopes = scope ? [run.scopes.get(scope)].filter(Boolean) : [...run.scopes.values()];
   if (!scopes.length) return new Map();
-  // Only the two comparison snapshots need all detail reports. Other points on the
-  // trend use the catalogue plus the two services with security checks.
+  // Aggregate each requested report separately using its (run, report, row)
+  // index. Grouping by the full JSON header would sort a copy for every row.
   const { rows } = await db.query(
-    `SELECT r.report_id, p.headers, json_agg(r.payload ORDER BY r.row_index) AS items
-     FROM inventory_rows r JOIN inventory_reports p USING (run_id,report_id)
-     WHERE r.run_id = $1 AND r.scope_id = ANY ($2::varchar[])
-       AND (p.headers ? 'id' OR r.report_id = 'aks-node-pools')
-       AND ($3::boolean OR r.report_id IN ('resources','storage-accounts','web-apps'))
-     GROUP BY r.report_id, p.headers ORDER BY r.report_id`,
-    [run.id, scopes, full],
+    `SELECT p.report_id, p.headers, (
+       SELECT json_agg(r.payload ORDER BY r.row_index) FROM inventory_rows r
+       WHERE r.run_id = p.run_id AND r.report_id = p.report_id
+         AND r.scope_id = ANY ($2::varchar[])
+     ) AS items
+     FROM inventory_reports p
+     WHERE p.run_id = $1 AND (p.headers ? 'id' OR p.report_id = 'aks-node-pools')
+       AND ($3::varchar[] IS NULL OR p.report_id = ANY ($3))
+     ORDER BY p.report_id`,
+    [run.id, scopes, reports],
   );
   return resourceIndex(
     Object.fromEntries(
-      rows.map((row) => [row.report_id, { headers: row.headers, rows: row.items }]),
+      rows.map((row) => [row.report_id, { headers: row.headers, rows: row.items ?? [] }]),
     ),
   );
 }

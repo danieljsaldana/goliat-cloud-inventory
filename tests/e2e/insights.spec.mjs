@@ -1,8 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from './support/fixtures.mjs';
 import { E2E_ORIGIN } from './support/constants.mjs';
+import { hoverFirstSector } from './support/pie.mjs';
 import { costPeriod } from '../../src/core/finops/period.js';
 import { lastClosedMonth } from '../../src/core/insights/savings.js';
+
+const insightsView = /\/api\/insights\/\?view=(?:overview|changes|savings|governance)(?:&|$)/;
 
 async function download(page, view) {
   const pending = page.waitForEvent('download');
@@ -47,14 +50,8 @@ test('Insights: navegación, gráficas, filtros, exportación completa y suscrip
   expect(overview.split('\r\n')).toHaveLength(13);
   expect(overview).toContain(t('insights.monthly'));
   expect(overview).toContain(t('insights.coveredSubscriptions'));
-  const pie = page.locator('.insights-pie .recharts-pie-sector path').first();
-  await pie.scrollIntoViewIfNeeded();
-  await expect(pie).toBeVisible();
-  const position = await pie.evaluate((path) => {
-    const { width, height } = path.getBoundingClientRect();
-    return { x: width * 0.92, y: height * 0.5 };
-  });
-  await pie.hover({ position });
+  const pie = page.locator('.insights-pie');
+  const position = await hoverFirstSector(pie, 0.8);
   await expect(page.locator('.insights-pie [data-slot="chart-tooltip"]')).toContainText(
     t('insights.category.vm'),
   );
@@ -261,9 +258,7 @@ test('Insights: muestra importes reales solo para coincidencias y separa las mon
   const month = lastClosedMonth(baseline.runs[0].date);
   const amount = 329558955.3;
   const pendingCosts = Promise.withResolvers();
-  await page.route('**/api/insights/', (route) =>
-    route.fulfill({ json: { ...baseline, demo: false } }),
-  );
+  await page.route(insightsView, (route) => route.fulfill({ json: { ...baseline, demo: false } }));
   await page.route('**/api/finops/costs/**', async (route) => {
     await pendingCosts.promise;
     const url = new URL(route.request().url());
@@ -353,9 +348,9 @@ test('Insights: recupera errores, explica un inventario vacío y evita comparar 
     comparable: false,
     changes: [],
   };
-  await page.route('**/api/insights/', (route) => route.fulfill({ json: single }));
+  await page.route(insightsView, (route) => route.fulfill({ json: single }));
   await page.route(
-    '**/api/insights/',
+    insightsView,
     (route) =>
       route.fulfill({
         json: { scope: '', demo: false, rules: baseline.rules, runs: [], subscriptions: [] },
@@ -363,18 +358,18 @@ test('Insights: recupera errores, explica un inventario vacío y evita comparar 
     { times: 1 },
   );
   await page.route(
-    '**/api/insights/',
+    insightsView,
     (route) => route.fulfill({ json: { ...baseline, scope: undefined, covered: undefined } }),
     { times: 1 },
   );
   await page.route(
-    '**/api/insights/',
+    insightsView,
     (route) => route.fulfill({ status: 503, json: { error: 'insights_unavailable' } }),
     { times: 1 },
   );
   await page.goto(`/${locale}/insights/`);
   await expect(page.getByText(t('insights.unavailable'))).toBeVisible();
-  const incomplete = page.waitForResponse('**/api/insights/');
+  const incomplete = page.waitForResponse(insightsView);
   await page.getByRole('button', { name: t('common.retry') }).click();
   expect((await incomplete).status()).toBe(200);
   await expect(page.getByText(t('insights.unavailable'))).toBeVisible();
@@ -403,7 +398,7 @@ test('Insights: la misma cantidad de suscripciones con distintos ID no muestra u
   data.trend = data.trend.slice(-2);
   Object.assign(data.trend[0], { coveredSubscriptions: 1, matchesCoverage: false, score: 50 });
   Object.assign(data.trend[1], { coveredSubscriptions: 1, matchesCoverage: true, score: 80 });
-  await page.route('**/api/insights/', (route) => route.fulfill({ json: data }));
+  await page.route(insightsView, (route) => route.fulfill({ json: data }));
   await page.goto(`/${locale}/insights/?currency=bad-value`);
   await expect(page.getByText(t('insights.mixedCoverage'))).toBeVisible();
   await expect(page.locator('.insights-delta')).toHaveCount(0);
@@ -411,6 +406,21 @@ test('Insights: la misma cantidad de suscripciones con distintos ID no muestra u
     'href',
     `/${locale}/insights/savings/`,
   );
+});
+
+test('Insights: el eje diferencia el mismo día y mes de dos años distintos', async ({
+  signedInPage: page,
+  locale,
+}) => {
+  const data = await (await page.request.get('/api/insights/?view=overview')).json();
+  data.trend = data.trend.slice(-2);
+  data.trend[0].date = '2025-03-15T12:00:00.000Z';
+  data.trend[1].date = '2026-03-15T12:00:00.000Z';
+  await page.route(insightsView, (route) => route.fulfill({ json: data }));
+  await page.goto(`/${locale}/insights/`);
+  const ticks = page.locator('.insights-area .recharts-xAxis-tick-labels text');
+  await expect(ticks).toHaveText([/2025/, /2026/]);
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('Insights: una captura sin cobertura interrumpe la serie y el CSV deja el recuento en blanco', async ({
@@ -426,9 +436,9 @@ test('Insights: una captura sin cobertura interrumpe la serie y el CSV deja el r
     resources: null,
     matchesCoverage: false,
   });
-  await page.route('**/api/insights/', (route) => route.fulfill({ json: data }));
+  await page.route(insightsView, (route) => route.fulfill({ json: data }));
   await page.route(
-    '**/api/insights/',
+    insightsView,
     (route) => route.fulfill({ json: { ...data, trend: [{ ...missing, date: 'not-a-date' }] } }),
     { times: 1 },
   );
@@ -462,8 +472,8 @@ test('Insights: fuera del periodo de FinOps muestra recursos sin inventar costes
   snapshot.demo = false;
   snapshot.runs[0].date = '2000-02-01T12:00:00.000Z';
   const requests = [];
-  await page.route('**/api/insights/', (route) => route.fulfill({ json: snapshot }));
-  await page.route('**/api/insights/', (route) => route.fulfill({ json: missingSource }), {
+  await page.route(insightsView, (route) => route.fulfill({ json: snapshot }));
+  await page.route(insightsView, (route) => route.fulfill({ json: missingSource }), {
     times: 1,
   });
   await page.route('**/api/finops/costs/**', (route) => {
@@ -497,9 +507,7 @@ test('Insights: un error de costes permite reintentar y distingue falta de permi
   };
   const sub = { id: item.subscriptionId, name: item.subscriptionName };
   const response = { status: 'not-configured' };
-  await page.route('**/api/insights/', (route) =>
-    route.fulfill({ json: { ...snapshot, demo: false } }),
-  );
+  await page.route(insightsView, (route) => route.fulfill({ json: { ...snapshot, demo: false } }));
   await page.route('**/api/finops/costs/**', (route) =>
     route.fulfill({ json: { ...series, ...response } }),
   );

@@ -1,4 +1,5 @@
 import { test, expect } from './support/fixtures.mjs';
+import { hoverFirstSector } from './support/pie.mjs';
 import files from '../../server/modules/azure/seed/data/inventory.json' with { type: 'json' };
 import { records } from '../../src/core/table/index.js';
 import { costPeriod } from '../../src/core/finops/period.js';
@@ -7,17 +8,6 @@ const resource = records(files.resources).find(({ name }) => name === 'apim-demo
 const second = records(files.subscriptions).find(
   ({ subscriptionId }) => subscriptionId !== resource.subscriptionId,
 );
-
-async function hoverFirstSector(chart) {
-  const sector = chart.locator('.recharts-pie-sector path').first();
-  await sector.scrollIntoViewIfNeeded();
-  await expect(sector).toBeVisible();
-  const position = await sector.evaluate((path) => {
-    const { width, height } = path.getBoundingClientRect();
-    return { x: width * 0.8, y: height * 0.5 };
-  });
-  await sector.hover({ position, timeout: 10000 });
-}
 
 function costs(url, status = 'ready') {
   const basis = url.searchParams.get('basis');
@@ -110,7 +100,7 @@ test('FinOps filtra gastos reales y amortizados sin mezclar monedas y enlaza al 
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('finops-resources.png'), fullPage: true });
   await share.screenshot({ path: info.outputPath('finops-pie.png') });
-  await hoverFirstSector(share);
+  await hoverFirstSector(share.locator('.finops-pie'));
   await expect(share.locator('[data-slot="chart-tooltip"]')).toContainText(resource.name);
   await expect(share.locator('[data-slot="chart-tooltip"]')).not.toContainText('/subscriptions/');
   await expect(share.locator('[data-slot="chart-tooltip"]')).toContainText(

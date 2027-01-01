@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { changesBetween, difference, resourceIndex } from '../server/insights/resources.mjs';
 import { evaluateGovernance } from '../server/insights/governance.mjs';
+import { analysisCache } from '../server/insights/cache.mjs';
 import { opportunities } from '../server/insights/opportunities.mjs';
 import {
   handleInsights,
@@ -11,7 +12,7 @@ import {
 import { DEFAULT_RULES, parseRules } from '../src/core/insights/rules.js';
 import { estimateSavings, lastClosedMonth } from '../src/core/insights/savings.js';
 import { insightsCsv } from '../src/features/insights/export.js';
-import { visibleEntries } from '../src/features/insights/presentation.js';
+import { trendDateFormat, visibleEntries } from '../src/features/insights/presentation.js';
 import { translate } from '../src/core/i18n/translate.js';
 
 const subscriptionId = '12345678-0000-4000-8000-0123456789ab';
@@ -40,6 +41,48 @@ function table(...items) {
   const headers = [...new Set(items.flatMap(Object.keys))];
   return { headers, rows: items.map((item) => headers.map((header) => item[header] ?? '')) };
 }
+
+test('Gobernanza: las etiquetas del eje distinguen fechas locales de distintos años', () => {
+  const at = (year, day, hour) => ({ date: new Date(year, 0, day, hour).toISOString() });
+  const first = at(2026, 1, 0);
+  for (const locale of ['es-ES', 'en-US']) {
+    const time = trendDateFormat([first, at(2026, 1, 23)], locale).resolvedOptions();
+    assert.ok(time.hour && time.minute && !time.day);
+    const day = trendDateFormat([first, at(2026, 2, 0)], locale).resolvedOptions();
+    assert.ok(day.day && day.month && !day.year && !day.hour);
+    const last = at(2027, 1, 0);
+    const acrossYears = trendDateFormat([first, last], locale);
+    assert.match(acrossYears.format(new Date(first.date)), /2026/);
+    assert.match(acrossYears.format(new Date(last.date)), /2027/);
+    assert.equal(acrossYears.resolvedOptions().hour, undefined);
+  }
+});
+
+test('Insights: la caché aísla bases, copia los resultados y limita entradas, filas y bytes', () => {
+  const db = {};
+  const cache = analysisCache(db);
+  const value = { resources: 123 };
+  cache.set('score', value);
+  value.resources = 0;
+  assert.equal(analysisCache(db).get('score').resources, 123);
+  cache.get('score').resources = 99;
+  assert.equal(cache.get('score').resources, 123);
+  assert.equal(analysisCache({}).get('score'), undefined);
+  for (const id of Array.from({ length: 511 }).keys()) cache.set(String(id), id);
+  assert.equal(cache.get('score').resources, 123);
+  cache.set('new', 1);
+  assert.equal(cache.get('0'), undefined);
+  assert.equal(cache.get('score').resources, 123);
+  cache.set('large', Array(32769).fill(0));
+  assert.equal(cache.get('large'), undefined);
+  cache.set('oversized', 'ñ'.repeat(4 * 1024 * 1024));
+  assert.equal(cache.get('oversized'), undefined);
+  const chunk = 'x'.repeat(6 * 1024 * 1024);
+  for (const key of ['a', 'b', 'c']) cache.set(key, chunk);
+  assert.equal(cache.get('a'), undefined);
+  assert.equal(cache.get('b').length, chunk.length);
+  assert.equal(cache.get('c').length, chunk.length);
+});
 
 test('Insights: un recurso por ID ARM; las propiedades y las etiquetas se comparan por clave', () => {
   const a = resource('vm-a');
@@ -386,6 +429,9 @@ test('Insights API: valida las fechas, el ámbito, los ID y los límites de la s
   const read = async ({ scope, preview }) => ({ scope, preview });
   for (const query of [
     'from=bad',
+    'view=unknown',
+    'view=',
+    'view=changes&view=savings',
     `scope=${subscriptionId}&scope=${subscriptionId}`,
     `x=${subscriptionId}`,
     'to=',
@@ -395,6 +441,12 @@ test('Insights API: valida las fechas, el ámbito, los ID y los límites de la s
   const response = await handleInsights(request(`scope=${subscriptionId.toUpperCase()}`), { read });
   assert.deepEqual(await response.json(), { scope: subscriptionId });
   assert.match(response.headers.get('cache-control'), /no-store/);
+  for (const view of ['overview', 'changes', 'savings', 'governance']) {
+    const result = await handleInsights(request(`view=${view}`), {
+      read: async (input) => ({ view: input.view }),
+    });
+    assert.deepEqual(await result.json(), { view });
+  }
   const id = resource('a').id;
   for (const params of [
     'id=invalid',

@@ -1,4 +1,5 @@
 import { activeRules } from '../../src/core/insights/rules.js';
+import { readTags } from './resources.mjs';
 
 function checkName(name, config) {
   if (config.naming === 'prefix') return name.startsWith(config.prefix);
@@ -30,9 +31,10 @@ export function evaluateGovernance(index, config, details = true) {
     rule[counter]++;
     if (details && result === false) findings.push({ ...info, rule: key, detail });
   }
-  for (const { info, fields, tags } of index.values()) {
+  for (const { info, fields, tagsJson } of index.values()) {
     const type = info.type.toLowerCase();
     if (rules.has('tags')) {
+      const tags = readTags(tagsJson);
       const missing = config.requiredTags.filter(
         (tag) => !tags?.get(tag.toLowerCase())?.value.trim(),
       );

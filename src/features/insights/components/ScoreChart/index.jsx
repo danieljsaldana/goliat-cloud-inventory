@@ -8,7 +8,7 @@ import {
   ChartTooltipContent,
 } from '@/components/ui/primitives/chart.js';
 import { useI18n } from '@/i18n/useI18n.js';
-import { snapshotLabel } from '../../presentation.js';
+import { snapshotLabel, trendDateFormat } from '../../presentation.js';
 
 export default function ScoreChart({ trend }) {
   const { t, localeTag } = useI18n();
@@ -20,10 +20,7 @@ export default function ScoreChart({ trend }) {
       ? trend.at(-1).score - trend[0].score
       : 0;
   const Trend = delta < 0 ? TrendingDown : TrendingUp;
-  const day = new Intl.DateTimeFormat(localeTag, { day: 'numeric', month: 'short' });
-  const time = new Intl.DateTimeFormat(localeTag, { hour: '2-digit', minute: '2-digit' });
-  const withinDay = day.format(new Date(trend[0].date)) === day.format(new Date(trend.at(-1).date));
-  const date = withinDay ? time : day;
+  const date = trendDateFormat(trend, localeTag);
   const minimum = Math.max(
     0,
     Math.min(90, ...available.map((entry) => Math.floor((entry.score - 2) / 10) * 10)),
@@ -71,6 +68,7 @@ export default function ScoreChart({ trend }) {
               axisLine={false}
               tickMargin={10}
               minTickGap={25}
+              interval="preserveStartEnd"
               tickFormatter={(value) => date.format(new Date(value))}
             />
             <YAxis

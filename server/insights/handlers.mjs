@@ -46,12 +46,11 @@ export function handleInsights(request, { read = getInsights, env = process.env 
   return respond(async () => {
     const params = new URL(request.url).searchParams;
     for (const [key, value] of params) {
-      if (
-        !['from', 'to', 'scope'].includes(key) ||
-        params.getAll(key).length !== 1 ||
-        !uuid.test(value)
-      )
-        throw new InsightError('invalid_comparison');
+      const valid =
+        key === 'view'
+          ? ['overview', 'changes', 'savings', 'governance'].includes(value)
+          : ['from', 'to', 'scope'].includes(key) && uuid.test(value);
+      if (!valid || params.getAll(key).length !== 1) throw new InsightError('invalid_comparison');
     }
     const input = Object.fromEntries([...params].map(([key, value]) => [key, value.toLowerCase()]));
     if (request.method === 'POST') {

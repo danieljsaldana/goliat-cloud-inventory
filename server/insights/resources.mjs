@@ -1,5 +1,3 @@
-import { records } from '../../src/core/table/utils/records.js';
-
 const context = new Set([
   'id',
   'subscriptionId',
@@ -28,7 +26,7 @@ function referenceList(value) {
   return value;
 }
 
-function readTags(value) {
+export function readTags(value) {
   try {
     const tags = JSON.parse(value);
     if (!tags || typeof tags !== 'object' || Array.isArray(tags)) return null;
@@ -43,23 +41,35 @@ function readTags(value) {
   }
 }
 
-function addFields(fields, row) {
-  for (const [column, value] of Object.entries(row)) {
-    if (context.has(column) || column.startsWith('tag_')) continue;
-    const key = column === 'sku_name' ? 'skuName' : column;
-    if (!fields.get(key)) fields.set(key, String(value ?? ''));
+// Resolve columns once per report. At inventory scale, materializing a second
+// copy of every row as an object just to discard its tag columns is expensive.
+function layout(headers, omit = []) {
+  const columns = Object.fromEntries(headers.map((name, index) => [name, index]));
+  const fields = Object.entries(columns)
+    .filter(([name]) => !context.has(name) && !name.startsWith('tag_') && !omit.includes(name))
+    .map(([name, index]) => [name === 'sku_name' ? 'skuName' : name, index]);
+  function addFields(target, row) {
+    for (const [key, index] of fields) {
+      if (!target.get(key)) target.set(key, String(row[index] ?? ''));
+    }
   }
+  return { columns, addFields };
 }
 
 function addPools(index, file) {
-  for (const { subscriptionId, resourceGroup, cluster, poolName, ...details } of records(file)) {
+  if (!file) return;
+  const { columns, addFields } = layout(file.headers, ['cluster', 'poolName', 'location']);
+  for (const row of file.rows) {
+    const subscriptionId = row[columns.subscriptionId];
+    const resourceGroup = row[columns.resourceGroup];
+    const cluster = row[columns.cluster];
+    const poolName = row[columns.poolName];
     if (!subscriptionId || !resourceGroup || !cluster || !poolName) continue;
     const id = `/subscriptions/${subscriptionId}/resourceGroups/${resourceGroup}/providers/Microsoft.ContainerService/managedClusters/${cluster}`;
     const resource = index.get(id.toLowerCase());
     if (!resource) continue;
     const fields = new Map();
-    addFields(fields, details);
-    fields.delete('location');
+    addFields(fields, row);
     resource.pools ??= new Map();
     resource.pools.set(poolName.toLowerCase(), { name: poolName, fields });
   }
@@ -69,23 +79,37 @@ function addPools(index, file) {
 // determines membership; detail reports enrich it without creating extra resources.
 export function resourceIndex(files) {
   const index = new Map();
-  for (const row of records(files.resources)) {
-    if (!row.id || !row.subscriptionId || !row.type) continue;
-    const key = row.id.toLowerCase();
+  if (!files.resources) return index;
+  const { columns, addFields } = layout(files.resources.headers);
+  for (const row of files.resources.rows) {
+    const id = row[columns.id];
+    const subscriptionId = row[columns.subscriptionId];
+    const type = row[columns.type];
+    if (!id || !subscriptionId || !type) continue;
     const fields = new Map();
     addFields(fields, row);
-    const { id, name, subscriptionId, subscriptionName, resourceGroup, type } = row;
-    index.set(key, {
-      info: { id, name, subscriptionId, subscriptionName, resourceGroup, type },
+    index.set(id.toLowerCase(), {
+      info: {
+        id,
+        name: row[columns.name],
+        subscriptionId,
+        subscriptionName: row[columns.subscriptionName],
+        resourceGroup: row[columns.resourceGroup],
+        type,
+      },
       fields,
-      tags: readTags(row.tags_json),
+      // Keep the original text. Savings does not need tags, and the other
+      // views can parse them one resource at a time instead of retaining a
+      // second representation of every tag across two full inventories.
+      tagsJson: row[columns.tags_json],
     });
   }
   for (const [report, file] of Object.entries(files)) {
     if (report === 'resources' || !file.headers.includes('id')) continue;
-    for (const row of records(file)) {
-      const resource = index.get(row.id?.toLowerCase());
-      if (resource) addFields(resource.fields, row);
+    const detail = layout(file.headers);
+    for (const row of file.rows) {
+      const resource = index.get(row[detail.columns.id]?.toLowerCase());
+      if (resource) detail.addFields(resource.fields, row);
     }
   }
   addPools(index, files['aks-node-pools']);
@@ -131,17 +155,20 @@ export function difference(before, after) {
     changes.push({ field, before: previous, after: value });
   }
   if (before.pools || after.pools) changes.push(...poolDifferences(before.pools, after.pools));
-  if (before.tags && after.tags) {
-    const keys = new Set([...before.tags.keys(), ...after.tags.keys()]);
-    for (const key of keys) {
-      const previous = before.tags.get(key);
-      const current = after.tags.get(key);
-      if (previous?.value !== current?.value)
-        changes.push({
-          field: `tag_${(current || previous).name}`,
-          before: previous?.value ?? null,
-          after: current?.value ?? null,
-        });
+  if (before.tagsJson !== after.tagsJson) {
+    const oldTags = readTags(before.tagsJson);
+    const newTags = readTags(after.tagsJson);
+    if (oldTags && newTags) {
+      for (const key of new Set([...oldTags.keys(), ...newTags.keys()])) {
+        const previous = oldTags.get(key);
+        const current = newTags.get(key);
+        if (previous?.value !== current?.value)
+          changes.push({
+            field: `tag_${(current || previous).name}`,
+            before: previous?.value ?? null,
+            after: current?.value ?? null,
+          });
+      }
     }
   }
   return changes.length ? { ...after.info, kind: 'modified', changes } : null;
@@ -150,12 +177,14 @@ export function difference(before, after) {
 export function changesBetween(before, after, commonScopes) {
   if (!before || !commonScopes.size) return [];
   const changes = [];
-  for (const key of new Set([...after.keys(), ...before.keys()])) {
-    const current = after.get(key);
-    const previous = before.get(key);
-    if (!commonScopes.has((current || previous).info.subscriptionId.toLowerCase())) continue;
-    const change = difference(previous, current);
+  for (const [key, current] of after) {
+    if (!commonScopes.has(current.info.subscriptionId.toLowerCase())) continue;
+    const change = difference(before.get(key), current);
     if (change) changes.push(change);
+  }
+  for (const [key, previous] of before) {
+    if (!after.has(key) && commonScopes.has(previous.info.subscriptionId.toLowerCase()))
+      changes.push(difference(previous, null));
   }
   return changes;
 }

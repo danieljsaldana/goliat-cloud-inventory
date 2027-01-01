@@ -20,9 +20,36 @@ const differences = (item) =>
 const checks = (item) =>
   score(item?.score) && count(item.passed) && count(item.failed) && count(item.unknown);
 
-export async function loadInsights({ from, to, scope = '', preview }, signal) {
+function validAnalysis(data, view) {
+  const include = (section) => !view || view === 'overview' || view === section;
+  if (typeof data.covered !== 'boolean' || !data.runs.some((run) => run.id === data.to))
+    return false;
+  if (include('changes') && !list(data.changes, (item) => resource(item) && differences(item)))
+    return false;
+  if (include('savings') && !list(data.opportunities, resource)) return false;
+  if (!include('governance')) return true;
+  return (
+    count(data.resources) &&
+    score(data.previousScore) &&
+    list(
+      data.trend,
+      (point) =>
+        dated(point) &&
+        score(point.score) &&
+        count(point.coveredSubscriptions) &&
+        typeof point.matchesCoverage === 'boolean' &&
+        (point.coveredSubscriptions ? count(point.resources) : point.resources === null),
+    ) &&
+    data.trend.length > 0 &&
+    checks(data.governance) &&
+    list(data.governance.rules, (rule) => checks(rule) && typeof rule.id === 'string') &&
+    (view === 'overview' || list(data.governance.findings, resource))
+  );
+}
+
+export async function loadInsights({ view, from, to, scope = '', preview }, signal) {
   const url = new URL('api/insights/', appBaseUrl());
-  for (const [key, value] of Object.entries({ from, to, scope })) {
+  for (const [key, value] of Object.entries({ view, from, to, scope })) {
     if (value) url.searchParams.set(key, value);
   }
   const options = preview ? { method: 'POST', json: { rules: preview } } : {};
@@ -39,26 +66,7 @@ export async function loadInsights({ from, to, scope = '', preview }, signal) {
         typeof item.available === 'boolean',
     ) ||
     !parseRules(data.rules) ||
-    (data.runs.length &&
-      (typeof data.covered !== 'boolean' ||
-        !count(data.resources) ||
-        !score(data.previousScore) ||
-        !data.runs.some((run) => run.id === data.to) ||
-        !list(
-          data.trend,
-          (point) =>
-            dated(point) &&
-            score(point.score) &&
-            count(point.coveredSubscriptions) &&
-            typeof point.matchesCoverage === 'boolean' &&
-            (point.coveredSubscriptions ? count(point.resources) : point.resources === null),
-        ) ||
-        !data.trend.length ||
-        !checks(data.governance) ||
-        !list(data.governance.rules, (rule) => checks(rule) && typeof rule.id === 'string') ||
-        !list(data.governance.findings, resource) ||
-        !list(data.changes, (item) => resource(item) && differences(item)) ||
-        !list(data.opportunities, resource)))
+    (data.runs.length && !validAnalysis(data, view))
   )
     throw new Error('invalid_insights');
   return data;
