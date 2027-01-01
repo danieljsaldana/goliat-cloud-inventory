@@ -17,7 +17,10 @@ export function classifyChanges(paths, { full = false } = {}) {
     if (/^functions\//.test(path)) {
       selected.add('functions');
       selected.add('codeql');
-      if (path.startsWith('functions/src/inventory/')) selected.add('site');
+      // The PostgreSQL history tests import the same builder and fixtures as the collector.
+      const inventory = path.startsWith('functions/src/inventory/');
+      if (inventory || path === 'functions/tests/fixture.mjs') selected.add('dashboard');
+      if (inventory) selected.add('site');
       if (/\.ps1$/.test(path)) selected.add('iac');
       continue;
     }

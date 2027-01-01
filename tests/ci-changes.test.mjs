@@ -39,7 +39,14 @@ test('isolated site, collector and infrastructure changes select their own suite
 });
 
 test('shared contracts and demo inputs validate every affected consumer', () => {
-  assert.deepEqual(enabled(['functions/src/inventory/build.mjs']), ['functions', 'site', 'codeql']);
+  for (const file of ['build.mjs', 'resourceRow.mjs', 'contract.json']) {
+    assert.deepEqual(
+      enabled([`functions/src/inventory/${file}`]),
+      ['dashboard', 'functions', 'site', 'codeql'],
+      file,
+    );
+  }
+  assert.deepEqual(enabled(['functions/tests/fixture.mjs']), ['dashboard', 'functions', 'codeql']);
   for (const path of [
     'server/seed/createSeed.mjs',
     'server/insights/opportunities.mjs',

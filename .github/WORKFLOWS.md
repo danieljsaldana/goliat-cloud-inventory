@@ -18,7 +18,7 @@ Si el diff falla, la CI falla: no se omiten pruebas silenciosamente.
 | Function                                                      | Formato, lint, pruebas en Node 22, contrato compartido, paquete y CodeQL           |
 | Portada estática                                              | Formato, lint y pruebas de la web con Chromium; CodeQL si cambia JavaScript o HTML |
 | IaC o scripts de despliegue                                   | Formato, lint, compilación Bicep y pruebas de scripts con CLI Azure ficticia       |
-| Contrato de inventario o datos compartidos con la demo        | Se validan también sus consumidores: Function o web estática                       |
+| Contrato de inventario o datos compartidos con la demo        | Se validan también sus consumidores: panel, Function o web estática                |
 | Workflows, dependencias raíz, scripts o rutas no clasificadas | Todas las suites, por precaución                                                   |
 | Lanzamiento manual                                            | Todas las suites                                                                   |
 
@@ -60,6 +60,9 @@ Las pruebas e2e compilan y arrancan Next.js en el puerto 4100.
 Los datos viven en esquemas aislados que se eliminan al terminar.
 La Function usa Node 22, igual que su entorno Azure.
 El contrato se prueba entre el productor, el catálogo de columnas y el normalizador del panel.
+Los cambios en `functions/src/inventory/` ejecutan también las pruebas del historial en PostgreSQL
+y las de la portada. Las pruebas del panel usan los datos de `functions/tests/fixture.mjs`,
+por lo que también se ejecutan si cambia ese archivo.
 La web estática se prueba con `npm run test:site`, sin base de datos.
 
 El job IaC comprueba que PowerShell está disponible, compila todos los Bicep sin login y prueba
