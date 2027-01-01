@@ -41,6 +41,7 @@ export default {
   'insights.allChanges': 'View all changes',
   'insights.kind': 'Change',
   'insights.field': 'Property',
+  'insights.poolField': 'Node pool {pool} · {label}',
   'insights.before': 'Before',
   'insights.after': 'After',
   'insights.difference': 'Details',

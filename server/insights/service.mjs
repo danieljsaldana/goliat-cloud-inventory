@@ -54,6 +54,9 @@ export function getInsights({ from, to, scope = '', preview, signal } = {}, pool
             score: governance.score,
             resources: coveredSubscriptions ? frame.size : null,
             coveredSubscriptions,
+            matchesCoverage:
+              coveredSubscriptions === coverage(current) &&
+              (Boolean(scope) || [...run.scopes.keys()].every((id) => current.scopes.has(id))),
           });
         }
       }

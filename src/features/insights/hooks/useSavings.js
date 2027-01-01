@@ -58,6 +58,7 @@ export function useSavings(data, enabled, localeTag, selected) {
   });
   return {
     ...summary,
+    requestedCurrency: /^[A-Z]{3}$/.test(selected) ? selected : '',
     month,
     outsidePeriod,
     subscriptions,

@@ -51,6 +51,8 @@ El normalizador está en `server/modules/azure/normalization/`. Su versión es i
 
 [Insights](insights.md) analiza el inventario publicado en transacciones de solo lectura con aislamiento `REPEATABLE READ`. La configuración de gobernanza se guarda en `insight_rules`, creada por `db:init` a partir de `server/schema/insights.sql`. La tabla es independiente del checksum del esquema inicial; si todavía no existe, el análisis usa las reglas predeterminadas. El usuario web necesita `SELECT`, `INSERT` y `UPDATE` en esta tabla para administrar las reglas.
 
+`db:init` también crea dos índices parciales en `inventory_rows`: `inventory_rows_arm_id` sobre el ID ARM en minúsculas y `inventory_rows_aks_cluster` para localizar los grupos de nodos de un clúster. PostgreSQL indexa las filas anteriores y mantiene los índices en las nuevas importaciones. Usa el propietario de la tabla y reserva una ventana entre importaciones: la creación inicial admite lecturas y bloquea escrituras en esa tabla hasta que termine la transacción. En bases grandes, comprueba el espacio disponible y `DB_QUERY_TIMEOUT_MS` antes de actualizar. Si se agota el tiempo, se revierte la transacción de Insights y puedes repetir `db:init`.
+
 ## Documento Azure en Blob Storage
 
 El productor de `functions/` publica un JSON UTF-8 completo en el blob configurado por `AZURE_STORAGE_BLOB` (`azure/latest.json` por defecto). Su identidad necesita escritura de blobs; la identidad del backend necesita lectura. Publica después de completar la recogida y validación, con lease compartida y condición ETag para conservar una generación completa.

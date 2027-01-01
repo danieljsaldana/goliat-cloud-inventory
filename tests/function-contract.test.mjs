@@ -18,6 +18,11 @@ test('el productor independiente genera el contrato real y todas las vistas con 
   const normalized = normalizeAzureSnapshot(document.snapshot, document.generatedAt);
   assert.equal(Object.keys(normalized.files).length, REPORTS.length);
   const table = (id) => normalized.files[id];
+  // These positions also drive the two PostgreSQL resource history indexes.
+  for (const { headers } of Object.values(normalized.files)) {
+    if (headers.includes('id')) assert.equal(headers.at(-1), 'id');
+  }
+  assert.deepEqual(table('aks-node-pools').headers.slice(2, 4), ['resourceGroup', 'cluster']);
   assert.equal(table('aks-node-pools').rows.length, 1);
   assert.equal(table('subnets').rows.length, 1);
   assert.equal(table('network-security-rules').rows.length, 2);

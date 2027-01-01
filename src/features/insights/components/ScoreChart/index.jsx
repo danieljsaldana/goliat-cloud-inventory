@@ -14,9 +14,7 @@ export default function ScoreChart({ trend }) {
   const { t, localeTag } = useI18n();
   const gradient = useId().replace(/[^a-zA-Z0-9-]/g, '');
   const available = trend.filter((point) => point.score !== null);
-  const mixedCoverage = trend.some(
-    (point) => point.coveredSubscriptions !== trend.at(-1).coveredSubscriptions,
-  );
+  const mixedCoverage = trend.some((point) => !point.matchesCoverage);
   const delta =
     !mixedCoverage && trend[0].score !== null && trend.at(-1).score !== null
       ? trend.at(-1).score - trend[0].score

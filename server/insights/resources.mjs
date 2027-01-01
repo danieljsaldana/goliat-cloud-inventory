@@ -10,6 +10,23 @@ const context = new Set([
   'name',
   'tags_json',
 ]);
+const armLists = new Set(['networkInterfaces', 'subnetIds', 'privateLinkServiceIds']);
+const armId = /^\/subscriptions\/[^/]+\//i;
+
+function referenceList(value) {
+  try {
+    const items = JSON.parse(value);
+    if (Array.isArray(items))
+      return JSON.stringify(
+        items.map((item) =>
+          typeof item === 'string' && armId.test(item) ? item.toLowerCase() : item,
+        ),
+      );
+  } catch {
+    // Keep an unparseable legacy value visible in the comparison.
+  }
+  return value;
+}
 
 function readTags(value) {
   try {
@@ -31,6 +48,20 @@ function addFields(fields, row) {
     if (context.has(column) || column.startsWith('tag_')) continue;
     const key = column === 'sku_name' ? 'skuName' : column;
     if (!fields.get(key)) fields.set(key, String(value ?? ''));
+  }
+}
+
+function addPools(index, file) {
+  for (const { subscriptionId, resourceGroup, cluster, poolName, ...details } of records(file)) {
+    if (!subscriptionId || !resourceGroup || !cluster || !poolName) continue;
+    const id = `/subscriptions/${subscriptionId}/resourceGroups/${resourceGroup}/providers/Microsoft.ContainerService/managedClusters/${cluster}`;
+    const resource = index.get(id.toLowerCase());
+    if (!resource) continue;
+    const fields = new Map();
+    addFields(fields, details);
+    fields.delete('location');
+    resource.pools ??= new Map();
+    resource.pools.set(poolName.toLowerCase(), { name: poolName, fields });
   }
 }
 
@@ -57,7 +88,32 @@ export function resourceIndex(files) {
       if (resource) addFields(resource.fields, row);
     }
   }
+  addPools(index, files['aks-node-pools']);
   return index;
+}
+
+function poolDifferences(before = new Map(), after = new Map()) {
+  const changes = [];
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const previous = before.get(key);
+    const current = after.get(key);
+    const pool = (current || previous).name;
+    if (!previous || !current) {
+      changes.push({
+        pool,
+        field: 'poolName',
+        before: previous?.name ?? null,
+        after: current?.name ?? null,
+      });
+      continue;
+    }
+    for (const [field, value] of current.fields) {
+      const old = previous.fields.get(field);
+      if (old !== undefined && old !== value)
+        changes.push({ pool, field, before: old, after: value });
+    }
+  }
+  return changes;
 }
 
 export function difference(before, after) {
@@ -70,10 +126,11 @@ export function difference(before, after) {
     if (previous === undefined || previous === value) continue;
     // Azure can vary the casing of related ARM IDs (managedBy, subnetId, etc.).
     // Keep tag values and ordinary strings case-sensitive.
-    if (/^\/subscriptions\/[^/]+\//i.test(value) && previous.toLowerCase() === value.toLowerCase())
-      continue;
+    if (armId.test(value) && previous.toLowerCase() === value.toLowerCase()) continue;
+    if (armLists.has(field) && referenceList(previous) === referenceList(value)) continue;
     changes.push({ field, before: previous, after: value });
   }
+  if (before.pools || after.pools) changes.push(...poolDifferences(before.pools, after.pools));
   if (before.tags && after.tags) {
     const keys = new Set([...before.tags.keys(), ...after.tags.keys()]);
     for (const key of keys) {

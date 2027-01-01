@@ -35,13 +35,15 @@ La [Function](azure-function.md) publica `azure/latest.json`. Programa `npm run 
 
 El servidor examina hasta 90 capturas completas del mismo origen, cuenta de Storage, contenedor y blob. Limita los datos al tenant y a las suscripciones cubiertas por el inventario activo. Compara los recursos por ID ARM sin distinguir mayúsculas y verifica la cobertura de cada suscripción en ambos extremos. Las columnas deben existir en ambas capturas; las etiquetas se comparan por clave, independientemente del orden y las mayúsculas de la clave. Los valores conservan su capitalización.
 
-La Function solo recoge recursos de suscripciones `Enabled`. Una suscripción en otro estado, por ejemplo `Warned` o `PastDue`, aparece sin cobertura. Sus recursos no se cuentan como bajas. Si falta el identificador de tenant, se puede consultar la captura activa, pero no se enlaza con las anteriores.
+En AKS, los cambios de tamaño, número de nodos y escalado automático aparecen en el historial del clúster, identificados por grupo de nodos. Las referencias ARM a interfaces de red, subredes y servicios de Private Link también se comparan sin distinguir mayúsculas.
+
+La Function solo recoge recursos de suscripciones `Enabled`. Una suscripción en otro estado, por ejemplo `Warned` o `PastDue`, aparece sin cobertura. Sus recursos no se cuentan como bajas. El historial vuelve a marcar una primera observación cuando se recupera la cobertura. Si varían las suscripciones cubiertas, incluso manteniendo el mismo número, el gráfico omite la variación de puntuación. Si falta el identificador de tenant, se puede consultar la captura activa, pero no se enlaza con las anteriores.
 
 Una ausencia significa que el recurso dejó de aparecer en el inventario. La fecha indica cuándo se observó el cambio. Las capturas no identifican al autor ni permiten confirmar la hora de eliminación. Con una sola captura se pueden evaluar ahorro y gobernanza; las comparaciones requieren dos. El límite de consulta no borra filas: define una política de retención de PostgreSQL adecuada para tu organización.
 
 ## Ahorro
 
-Se revisan discos con `diskState=Unattached` sin propietario, App Service Plans de nivel de pago reconocido con `numberOfSites=0` y sin aplicaciones enlazadas, y VM con `PowerState/stopped` que siguen asignadas. Las VM desasignadas quedan excluidas.
+Se revisan discos con `diskState=Unattached` sin propietario, App Service Plans de nivel de pago reconocido (incluido `WorkflowStandard`) con `numberOfSites=0` y sin aplicaciones enlazadas, y VM con `PowerState/stopped` que siguen asignadas. Las VM desasignadas quedan excluidas.
 
 Para un inventario real se consulta [FinOps](finops.md) con `ActualCost` del mes natural UTC anterior a la captura. Se suman cargos y créditos antes de impuestos por suscripción, ID ARM y moneda. Los saldos negativos se limitan a cero. Si faltan permisos, no hay coincidencia o el mes queda fuera de los doce meses de FinOps, el importe se muestra como «—» y se excluye del total. Los importes de monedas distintas se presentan por separado.
 
@@ -55,7 +57,7 @@ Cada recurso se evalúa una vez por regla aplicable. La puntuación es `redondea
 - Nombres: minúsculas, dígitos y guiones por defecto. También se permiten palabras separadas por guiones, un prefijo literal o desactivar la regla.
 - Seguridad: HTTPS obligatorio para aplicaciones web y cuentas de almacenamiento, bloqueo del acceso anónimo a blobs y TLS mínimo 1.2 para almacenamiento. Cada comprobación se puede activar por separado.
 
-Los administradores autorizados de Entra ID pueden guardar reglas compartidas para todo el despliegue. Ejecuta `npm run db:init` al actualizar para crear `insight_rules` sin cambiar el esquema inicial de inventario. Si la tabla aún no existe, el análisis usa los valores predeterminados y el guardado queda deshabilitado. Si otro administrador modifica las reglas, recarga la sección antes de volver a guardar.
+Los administradores autorizados de Entra ID pueden guardar reglas compartidas para todo el despliegue. Ejecuta `npm run db:init` al actualizar para crear `insight_rules` y los [índices del historial](backend.md) entre importaciones. Las capturas anteriores se conservan. Si la tabla aún no existe, el análisis usa los valores predeterminados y el guardado queda deshabilitado. Si otro administrador modifica las reglas, recarga la sección antes de volver a guardar.
 
 ## API
 
@@ -87,7 +89,9 @@ Schedule `npm run collect:azure` after each [Function](azure-function.md) public
 
 Insights examines up to 90 complete snapshots from the same feed, storage account, container and blob. History is limited to the active inventory's tenants and subscriptions. Comparisons require coverage at both dates. ARM IDs and tag keys are case-insensitive; tag values keep their original case. A missing resource is an observation at collection time. Snapshots cannot identify the actor or exact time of deletion. Configure database retention separately.
 
-The Function only collects resources for `Enabled` subscriptions. Other states, including `Warned` and `PastDue`, indicate missing coverage. They do not generate removals. When a tenant ID is missing, Insights can display the active snapshot but cannot link it to older snapshots.
+AKS cluster history identifies node pool changes by pool name, including VM size, node count and autoscaling. Network interface, subnet and Private Link service references use case-insensitive ARM IDs.
+
+The Function only collects resources for `Enabled` subscriptions. Other states, including `Warned` and `PastDue`, indicate missing coverage. They do not generate removals. When coverage resumes, resource history starts a new observation. The chart omits score deltas if the set of subscriptions changes, even when counts match. When a tenant ID is missing, Insights can display the active snapshot but cannot link it to older snapshots.
 
 For real inventories the estimate uses [FinOps](finops.md) `ActualCost` for the preceding closed UTC calendar month. Charges and credits are netted per subscription, resource ID and currency, with a floor of zero. Missing amounts appear as “—” and are excluded. Currencies remain separate. The annual figure is twelve times the monthly estimate. Verify usage, backups and dependencies first; licenses, reservations and storage can continue to incur charges.
 
@@ -95,4 +99,4 @@ For real inventories the estimate uses [FinOps](finops.md) `ActualCost` for the 
 
 After [local setup](../README.md#quick-start), run `npm run db:init`, then `npm run db:seed:history` and `npm run dev`. The seed creates twelve fictional snapshots and preserves an existing basic seed. It refuses production mode and non-demo data. Look up `vm-demo-001` to see its size history. Demo costs are fictional. Signed-in demo users can simulate rules on seeded data in the current tab. Use the same origin as `AUTH_URL`.
 
-Only authorized Entra administrators can save shared rules. Run `npm run db:init` on upgrade to create `insight_rules`. Until then the defaults remain available for analysis. Concurrent updates return `409`; refresh before editing again. Defaults require `environment` and `cost_center`, lowercase names with digits and hyphens, HTTPS for web apps and storage accounts, and disabled anonymous blob access and TLS 1.2 or higher for storage. Up to twelve tags, alternative naming policies and individual security checks can be configured.
+Only authorized Entra administrators can save shared rules. On upgrade, run `npm run db:init` between imports to create `insight_rules` and index existing inventory history. Until then the defaults remain available for analysis. Concurrent updates return `409`; refresh before editing again. Defaults require `environment` and `cost_center`, lowercase names with digits and hyphens, HTTPS for web apps and storage accounts, and disabled anonymous blob access and TLS 1.2 or higher for storage. Up to twelve tags, alternative naming policies and individual security checks can be configured.

@@ -41,6 +41,7 @@ export default {
   'insights.allChanges': 'Ver todos los cambios',
   'insights.kind': 'Cambio',
   'insights.field': 'Propiedad',
+  'insights.poolField': 'Grupo de nodos {pool} · {label}',
   'insights.before': 'Antes',
   'insights.after': 'Después',
   'insights.difference': 'Detalle',

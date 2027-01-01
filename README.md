@@ -75,7 +75,7 @@ Open <http://127.0.0.1:4000>. `PORT` in `.env` drives both `dev` and `start`; `s
 
 To try **Insights** without Azure credentials, run `npm run db:seed:history` after `db:init` and open `/en/insights/`. An empty database gets 12 snapshots with 218 resources in the latest one. If you already ran `db:seed`, the command keeps the current 214-resource snapshot and adds eleven earlier ones. Demo sessions can simulate rule changes in the current tab. Use the same origin as `AUTH_URL`.
 
-When upgrading to **1.1.0**, run `npm run db:init` with the migration user to enable saving rules. Existing inventory and history are preserved. For Azure, schedule `npm run collect:azure` after each Function publication to build [a comparable history](docs/insights.md#azure-history).
+When upgrading to **1.1.0**, run `npm run db:init` with the migration user to enable saving rules and create the history indexes. Existing snapshots are preserved. Schedule the initial index build between imports. For Azure, schedule `npm run collect:azure` after each Function publication to build [a comparable history](docs/insights.md#azure-history).
 
 Install dependencies on the operating system where Next.js will run (Tailwind native binaries differ between Windows and Linux); Docker uses its own `node_modules`. `.env` is never committed nor copied into images. Do not use `NEXT_PUBLIC_` prefixes for credentials.
 

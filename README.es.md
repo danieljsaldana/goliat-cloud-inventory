@@ -75,7 +75,7 @@ Abrir <http://127.0.0.1:4000>. `PORT` en `.env` define el puerto de `dev` y `sta
 
 Para probar **Insights** sin credenciales de Azure, ejecuta `npm run db:seed:history` tras `db:init` y abre `/es/insights/`. En una base vacía crea 12 capturas con 218 recursos en la última. Si ya ejecutaste `db:seed`, conserva los 214 recursos de la captura actual y añade las once anteriores. El login demo permite simular reglas en la pestaña. Usa el mismo origen que `AUTH_URL`.
 
-Al actualizar a **1.1.0** ejecuta `npm run db:init` con el usuario de migraciones para habilitar el guardado de reglas. El inventario y los datos anteriores se conservan. Con Azure, programa `npm run collect:azure` después de cada publicación de la Function para acumular [historial comparable](docs/insights.md#historial-de-azure).
+Al actualizar a **1.1.0** ejecuta `npm run db:init` con el usuario de migraciones para habilitar el guardado de reglas y crear los índices del historial. Se conservan las capturas anteriores. Planifica la creación inicial de índices entre importaciones. Con Azure, programa `npm run collect:azure` después de cada publicación de la Function para acumular [historial comparable](docs/insights.md#historial-de-azure).
 
 Instalar las dependencias en el sistema operativo donde se ejecutará Next.js (los binarios nativos de Tailwind difieren entre Windows y Linux); Docker usa sus propios `node_modules`. `.env` nunca se versiona ni se copia en las imágenes. No usar prefijos `NEXT_PUBLIC_` para credenciales.
 

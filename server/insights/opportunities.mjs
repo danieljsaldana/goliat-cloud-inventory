@@ -1,5 +1,6 @@
 // Consumption plans may have no apps and no fixed charge. Require a known paid tier.
-const paidTier = /^(?:shared|basic|standard|premium(?:v[2-4])?|isolated(?:v2)?|elasticpremium)$/i;
+const paidTier =
+  /^(?:shared|basic|standard|premium(?:v[2-4])?|isolated(?:v2)?|elasticpremium|workflowstandard)$/i;
 
 // A missing property does not establish that a resource is idle.
 export function opportunities(index) {

@@ -11,6 +11,7 @@ import { getInventory } from '../server/modules/azure/services/inventory.mjs';
 import { saveStorageInventory } from '../server/modules/azure/repositories/storageInventory.mjs';
 import { normalizeAzureSnapshot } from '../server/modules/azure/normalization/normalizeSnapshot.mjs';
 import { buildDocument } from '../functions/src/inventory/build.mjs';
+import { snapshot as collectorFixture } from '../functions/tests/fixture.mjs';
 import { seedHistory } from '../server/seed/seedHistory.mjs';
 import { seedDatabase } from '../server/seed/seedDatabase.mjs';
 import { demoFrame, DEMO_DAYS } from '../scripts/demo-history.mjs';
@@ -194,6 +195,131 @@ test(
       assert.deepEqual(history.events, [
         { date: data.runs.at(-1).date, kind: 'observed', changes: [] },
       ]);
+    });
+  },
+);
+
+test(
+  'PostgreSQL: una captura sin cobertura separa observaciones incluso con una sola suscripción',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const { catalog, resources } = collectorFixture();
+      const [a, b] = catalog;
+      const vm = resources[0];
+      async function publish(day, active, state = 'Enabled') {
+        const entry = { ...active, state };
+        const date = `2026-03-0${day}T12:00:00.000Z`;
+        const { snapshot } = buildDocument({
+          catalog: [entry],
+          resources: state === 'Enabled' && active === a ? [vm] : [],
+          groups: [],
+        });
+        const { files, metadata } = normalizeAzureSnapshot(snapshot, date);
+        return (await saveStorageInventory(files, metadata, pool)).runId;
+      }
+      const start = await publish(1, a);
+      await publish(2, a, 'Disabled');
+      vm.properties.hardwareProfile.vmSize = 'Standard_D4s_v5';
+      await publish(3, a);
+      const result = await getInsights({}, pool);
+      assert.equal(result.runs.length, 3);
+      assert.equal(result.comparable, false);
+      assert.equal(result.excluded, 1);
+      assert.deepEqual(result.changes, []);
+      assert.deepEqual(
+        result.trend.map((p) => [p.resources, p.matchesCoverage]),
+        [
+          [1, true],
+          [null, false],
+          [1, true],
+        ],
+      );
+      assert.equal(result.trend[1].score, null);
+      const history = await getResourceHistory(vm.id, pool);
+      assert.equal(history.snapshots, 2);
+      assert.deepEqual(
+        history.events.map((event) => event.kind),
+        ['observed', 'observed'],
+      );
+      const comparison = await getInsights({ from: start }, pool);
+      assert.equal(comparison.changes[0].changes[0].field, 'vmSize');
+
+      const other = await publish(4, b);
+      const { snapshot } = buildDocument({ catalog, resources: [vm], groups: [] });
+      const { files, metadata } = normalizeAzureSnapshot(snapshot, '2026-03-05T12:00:00.000Z');
+      await saveStorageInventory(files, metadata, pool);
+      const prior = await getInsights({ to: other }, pool);
+      assert.equal(prior.comparable, false);
+      assert.deepEqual(
+        prior.trend.slice(-2).map((p) => [p.coveredSubscriptions, p.matchesCoverage]),
+        [
+          [1, false],
+          [1, true],
+        ],
+      );
+    });
+  },
+);
+
+test(
+  'PostgreSQL: índices de historial sobre datos existentes y nuevos, con grupos de nodos de AKS',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const { catalog, resources } = collectorFixture();
+      const cluster = resources.find((item) => item.pools);
+      const other = {
+        ...cluster,
+        id: cluster.id.replace('rg-demo', 'rg-other'),
+        resourceGroup: 'rg-other',
+        pools: [{ name: 'system', count: 8 }],
+      };
+      const publish = async (date, legacy) => {
+        const { snapshot } = buildDocument({ catalog, resources: [cluster, other], groups: [] });
+        const { files, metadata } = normalizeAzureSnapshot(snapshot, date);
+        if (legacy) {
+          for (const file of [files.resources, files.aks]) {
+            file.headers.unshift(file.headers.pop());
+            for (const row of file.rows) row.unshift(row.pop());
+          }
+        }
+        await saveStorageInventory(files, metadata, pool);
+      };
+      cluster.pools[0].vmSize = 'Standard_B2s';
+      await publish('2026-04-01T12:00:00.000Z', true);
+      await publish('2026-04-02T12:00:00.000Z', false);
+      await initializeInsights(pool);
+      await initializeInsights(pool);
+      const indexes = await pool.query(
+        `SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()
+         AND indexname IN ('inventory_rows_arm_id', 'inventory_rows_aks_cluster')`,
+      );
+      assert.equal(indexes.rowCount, 2);
+      Object.assign(cluster.pools[0], {
+        count: 3,
+        enableAutoScaling: true,
+        vmSize: 'Standard_D4s_v5',
+      });
+      await publish('2026-04-03T12:00:00.000Z', false);
+      const data = await getInsights({}, pool);
+      assert.equal(data.resources, 2);
+      assert.equal(data.changes.length, 1);
+      assert.equal(data.changes[0].id, cluster.id);
+      const expected = [
+        { pool: 'system', field: 'vmSize', before: 'Standard_B2s', after: 'Standard_D4s_v5' },
+        { pool: 'system', field: 'nodeCount', before: '0', after: '3' },
+        { pool: 'system', field: 'autoscaling', before: 'false', after: 'true' },
+      ];
+      assert.deepEqual(data.changes[0].changes, expected);
+      const history = await getResourceHistory(cluster.id.toUpperCase(), pool);
+      assert.equal(history.snapshots, 3);
+      assert.deepEqual(
+        history.events.map((event) => event.kind),
+        ['modified', 'observed'],
+      );
+      assert.deepEqual(history.events[0].changes, expected);
+      assert.equal((await getResourceHistory(other.id, pool)).events.length, 1);
     });
   },
 );

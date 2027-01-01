@@ -12,7 +12,10 @@ const differences = (item) =>
   list(
     item.changes,
     (change) =>
-      typeof change?.field === 'string' && fieldValue(change.before) && fieldValue(change.after),
+      typeof change?.field === 'string' &&
+      (change.pool === undefined || typeof change.pool === 'string') &&
+      fieldValue(change.before) &&
+      fieldValue(change.after),
   );
 const checks = (item) =>
   score(item?.score) && count(item.passed) && count(item.failed) && count(item.unknown);
@@ -47,6 +50,7 @@ export async function loadInsights({ from, to, scope = '', preview }, signal) {
             dated(point) &&
             score(point.score) &&
             count(point.coveredSubscriptions) &&
+            typeof point.matchesCoverage === 'boolean' &&
             (point.coveredSubscriptions ? count(point.resources) : point.resources === null),
         ) ||
         !data.trend.length ||

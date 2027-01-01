@@ -1,5 +1,4 @@
-import { columnLabel } from '../../core/table/utils/columnLabel.js';
-import { fieldText, recommendation } from './presentation.js';
+import { changeLabel, fieldText, recommendation } from './presentation.js';
 
 // Match the dashboard's decimal rounding while keeping CSV amounts machine-readable.
 const decimal = new Intl.NumberFormat('en-US', {
@@ -59,7 +58,7 @@ function table(view, data, savings, rows, t) {
         if (!item.changes.length) return [[...prefix, '', '', '']];
         return item.changes.map((change) => [
           ...prefix,
-          columnLabel(change.field, t),
+          changeLabel(change, t),
           fieldText(change.before, t),
           fieldText(change.after, t),
         ]);

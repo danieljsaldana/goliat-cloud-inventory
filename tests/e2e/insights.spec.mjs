@@ -260,10 +260,12 @@ test('Insights: muestra importes reales solo para coincidencias y separa las mon
   const item = baseline.opportunities[0];
   const month = lastClosedMonth(baseline.runs[0].date);
   const amount = 329558955.3;
+  const pendingCosts = Promise.withResolvers();
   await page.route('**/api/insights/', (route) =>
     route.fulfill({ json: { ...baseline, demo: false } }),
   );
-  await page.route('**/api/finops/costs/**', (route) => {
+  await page.route('**/api/finops/costs/**', async (route) => {
+    await pendingCosts.promise;
     const url = new URL(route.request().url());
     expect(url.searchParams.get('month')).toBe(month);
     expect(url.searchParams.get('basis')).toBe('ActualCost');
@@ -284,7 +286,27 @@ test('Insights: muestra importes reales solo para coincidencias y separa las mon
       },
     });
   });
-  await page.goto(`/${locale}/insights/savings/`);
+  const costsRequested = page.waitForRequest('**/api/finops/costs/**');
+  await page.goto(`/${locale}/insights/?currency=USD`);
+  await costsRequested;
+  const navigation = page.locator('.insights-navigation a');
+  try {
+    await expect(navigation.nth(2)).toHaveAttribute(
+      'href',
+      `/${locale}/insights/savings/?currency=USD`,
+    );
+    await expect(page.locator('.insights-legend a').first()).toHaveAttribute(
+      'href',
+      `/${locale}/insights/savings/?filter=vm&currency=USD`,
+    );
+    await navigation.nth(2).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/insights/savings/\\?currency=USD$`));
+    await expect(navigation.first()).toHaveAttribute('href', `/${locale}/insights/?currency=USD`);
+  } finally {
+    pendingCosts.resolve();
+  }
+  await expect(page.getByRole('combobox', { name: t('finops.currency') })).toHaveText('USD');
+  await select(page, page.getByRole('combobox', { name: t('finops.currency') }), 'EUR');
   const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
   const metrics = page.locator('.insights-metric strong');
   await expect(metrics.first()).toHaveText(euro.format(amount));
@@ -372,6 +394,25 @@ test('Insights: recupera errores, explica un inventario vacío y evita comparar 
   await expect(page.getByText(t('insights.needTwo'))).toBeVisible();
 });
 
+test('Insights: la misma cantidad de suscripciones con distintos ID no muestra una tendencia comparable', async ({
+  signedInPage: page,
+  locale,
+  t,
+}) => {
+  const data = await (await page.request.get('/api/insights/')).json();
+  data.trend = data.trend.slice(-2);
+  Object.assign(data.trend[0], { coveredSubscriptions: 1, matchesCoverage: false, score: 50 });
+  Object.assign(data.trend[1], { coveredSubscriptions: 1, matchesCoverage: true, score: 80 });
+  await page.route('**/api/insights/', (route) => route.fulfill({ json: data }));
+  await page.goto(`/${locale}/insights/?currency=bad-value`);
+  await expect(page.getByText(t('insights.mixedCoverage'))).toBeVisible();
+  await expect(page.locator('.insights-delta')).toHaveCount(0);
+  await expect(page.locator('.insights-navigation a').nth(2)).toHaveAttribute(
+    'href',
+    `/${locale}/insights/savings/`,
+  );
+});
+
 test('Insights: una captura sin cobertura interrumpe la serie y el CSV deja el recuento en blanco', async ({
   signedInPage: page,
   locale,
@@ -379,7 +420,12 @@ test('Insights: una captura sin cobertura interrumpe la serie y el CSV deja el r
 }) => {
   const data = await (await page.request.get('/api/insights/')).json();
   const missing = data.trend[2];
-  Object.assign(missing, { score: null, coveredSubscriptions: 0, resources: null });
+  Object.assign(missing, {
+    score: null,
+    coveredSubscriptions: 0,
+    resources: null,
+    matchesCoverage: false,
+  });
   await page.route('**/api/insights/', (route) => route.fulfill({ json: data }));
   await page.route(
     '**/api/insights/',

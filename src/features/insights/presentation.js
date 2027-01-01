@@ -7,8 +7,8 @@ export function insightsPath(view, savings, filter) {
   const path = view === 'overview' ? '/insights/' : `/insights/${view}/`;
   const params = new URLSearchParams();
   if (filter) params.set('filter', filter);
-  if ((view === 'overview' || view === 'savings') && savings.currencies.length > 1)
-    params.set('currency', savings.currency);
+  const currency = savings.currencies.length > 1 ? savings.currency : savings.requestedCurrency;
+  if ((view === 'overview' || view === 'savings') && currency) params.set('currency', currency);
   return params.size ? `${path}?${params}` : path;
 }
 
@@ -28,6 +28,11 @@ export function fieldText(value, t) {
   return value;
 }
 
+export function changeLabel({ field, pool }, t) {
+  const label = columnLabel(field, t);
+  return pool && field !== 'poolName' ? t('insights.poolField', { pool, label }) : label;
+}
+
 export function recommendation(item, rules, t) {
   if (item.rule === 'naming') return t(`insights.naming.${rules.naming}`, { prefix: rules.prefix });
   return t(`insights.action.${item.rule || item.reason}`, { detail: item.detail });
@@ -40,11 +45,7 @@ export function visibleEntries(entries, filter, query, t) {
     if (filter && category !== filter) return false;
     if (!search) return true;
     const differences =
-      row.changes?.flatMap((change) => [
-        columnLabel(change.field, t),
-        change.before,
-        change.after,
-      ]) || [];
+      row.changes?.flatMap((change) => [changeLabel(change, t), change.before, change.after]) || [];
     return [
       row.name,
       row.id,

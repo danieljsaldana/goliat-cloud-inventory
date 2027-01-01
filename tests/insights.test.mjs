@@ -97,6 +97,58 @@ test('Cambios: ignora diferencias de mayúsculas en referencias ARM, no en valor
   ]);
 });
 
+test('Cambios: compara referencias ARM dentro de listas sin alterar otros valores', () => {
+  const item = resource('net');
+  const a = resource('a').id;
+  const b = resource('b').id;
+  for (const field of ['networkInterfaces', 'subnetIds', 'privateLinkServiceIds']) {
+    const at = (value) =>
+      resourceIndex({ resources: table({ ...item, [field]: value }) }).get(item.id.toLowerCase());
+    const original = JSON.stringify([a, b, null, 'Text']);
+    const before = at(original);
+    assert.equal(difference(before, at(JSON.stringify([a.toUpperCase(), b, null, 'Text']))), null);
+    for (const after of [
+      JSON.stringify([a, b, null, 'text']),
+      JSON.stringify([a, a, null, 'Text']),
+      JSON.stringify([a]),
+      'invalid',
+    ])
+      assert.deepEqual(difference(before, at(after)).changes, [{ field, before: original, after }]);
+  }
+});
+
+test('Cambios: asocia los grupos de nodos por clúster y nombre en búsquedas y CSV', () => {
+  const item = resource('aks-one', 'Microsoft.ContainerService/managedClusters');
+  const pool = (poolName, vmSize) => ({
+    subscriptionId,
+    resourceGroup: 'RG-ONE',
+    cluster: 'AKS-ONE',
+    poolName,
+    vmSize,
+  });
+  const at = (...pools) =>
+    resourceIndex({
+      resources: table(item),
+      'aks-node-pools': table(...pools, { ...pool('gpu', 'ignored'), resourceGroup: 'other' }),
+    }).get(item.id.toLowerCase());
+  const initial = at(pool('gpu', 'A'), pool('cpu', 'B'));
+  assert.equal(difference(initial, at(pool('cpu', 'B'), pool('GPU', 'A'))), null);
+  const change = difference(initial, at(pool('cpu', 'C'), pool('gpu', 'D')));
+  assert.deepEqual(change.changes, [
+    { pool: 'gpu', field: 'vmSize', before: 'A', after: 'D' },
+    { pool: 'cpu', field: 'vmSize', before: 'B', after: 'C' },
+  ]);
+  assert.deepEqual(difference(initial, at(pool('cpu', 'B'), pool('batch', 'D'))).changes, [
+    { pool: 'gpu', field: 'poolName', before: 'gpu', after: null },
+    { pool: 'batch', field: 'poolName', before: null, after: 'batch' },
+  ]);
+  const entries = visibleEntries([change], '', 'grupo de nodos gpu', t);
+  assert.deepEqual(entries, [change]);
+  const csv = insightsCsv('changes', { runs: [] }, {}, entries, t);
+  assert.ok(csv.includes('Grupo de nodos gpu · Tamaño de la máquina virtual'));
+  assert.ok(csv.includes('Grupo de nodos cpu · Tamaño de la máquina virtual'));
+});
+
 test('Insights: las etiquetas distinguen valor vacío, ausente y desconocido', () => {
   const item = resource('vm-api');
   const at = (tags_json) =>
@@ -200,6 +252,9 @@ test('Ahorro: exige una evidencia de desuso y descarta planes gratuitos, de cons
       { ...resource('web2', app), appServicePlan: 'asp-linked' },
       { ...resource('asp-linked', plan), ...empty },
       { ...resource('asp-busy', plan), skuTier: 'PremiumV3', numberOfSites: '1' },
+      { ...resource('asp-logic', plan), ...empty, skuTier: 'WorkflowStandard' },
+      { ...resource('asp-used', plan), ...empty, skuTier: 'WorkflowStandard' },
+      { ...resource('logic', app), appServicePlanId: resource('asp-used', plan).id },
       ...['Free', 'Dynamic', 'FlexConsumption', ''].map((skuTier) => ({
         ...resource(`asp-${skuTier}`, plan),
         ...empty,
@@ -213,6 +268,7 @@ test('Ahorro: exige una evidencia de desuso y descarta planes gratuitos, de cons
       ['vm', 'vm1', 'rg-one'],
       ['disk', 'disk1', 'rg-one'],
       ['plan', 'asp-shared', 'rg-two'],
+      ['plan', 'asp-logic', 'rg-one'],
     ],
   );
 });
