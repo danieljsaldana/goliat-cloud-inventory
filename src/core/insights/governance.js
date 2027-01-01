@@ -1,5 +1,5 @@
-import { activeRules } from '../../src/core/insights/rules.js';
-import { readTags } from './resources.mjs';
+import { activeRules } from './rules.js';
+import { readTags } from './resources.js';
 
 function checkName(name, config) {
   if (config.naming === 'prefix') return name.startsWith(config.prefix);

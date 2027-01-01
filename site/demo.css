@@ -577,13 +577,24 @@
     order: 3;
     flex: 1 1 100%;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, auto);
     margin: 0;
     gap: 2px;
   }
   .dashboard .app-tabs button {
     padding: 12px 2px;
     min-height: 42px;
+  }
+}
+@media (max-width: 360px) {
+  .dashboard .app-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .dashboard .app-tabs button {
+    grid-column: span 2;
+  }
+  .dashboard .app-tabs button:nth-last-child(-n + 2) {
+    grid-column: span 3;
   }
 }
 @media (max-width: 540px) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changesBetween, difference, resourceIndex } from '../server/insights/resources.mjs';
-import { evaluateGovernance } from '../server/insights/governance.mjs';
+import { changesBetween, difference, resourceIndex } from '../src/core/insights/resources.js';
+import { evaluateGovernance } from '../src/core/insights/governance.js';
 import { analysisCache } from '../server/insights/cache.mjs';
 import { opportunities } from '../server/insights/opportunities.mjs';
 import {

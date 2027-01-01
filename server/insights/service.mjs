@@ -1,7 +1,7 @@
 import { getPool, transaction } from '../db.mjs';
 import { readRules } from './settings.mjs';
 import { readCatalog, readResourceFrames } from './repository.mjs';
-import { difference } from './resources.mjs';
+import { difference } from '../../src/core/insights/resources.js';
 import { analyzeSnapshots } from './analysis.mjs';
 
 const TREND_LENGTH = 12;

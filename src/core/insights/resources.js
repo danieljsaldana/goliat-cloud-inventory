@@ -1,3 +1,4 @@
+// Shared by the PostgreSQL analysis and the static, synthetic Pages demo.
 const context = new Set([
   'id',
   'subscriptionId',

@@ -1,8 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getOverviewData } from '../src/core/inventory/overview.js';
+import { inventoryStats } from '../src/features/home/utils/inventoryStats.js';
 
 const file = (headers, rows) => ({ headers, rows });
+
+test('inicio y resumen cuentan solo suscripciones con recursos y conservan el catálogo completo', () => {
+  const files = {
+    'resource-totals': file(
+      ['subscriptionId', 'subscriptionName', 'resources'],
+      [
+        ['a', 'ALL', '12'],
+        ['b', 'Vacía', '0'],
+        ['c', 'Deshabilitada', '0'],
+        ['', 'ALL', '12'],
+      ],
+    ),
+  };
+  const overview = getOverviewData(files);
+  assert.equal(overview.activeSubscriptions, 1);
+  assert.equal(overview.subscriptionEntries.length, 3);
+  assert.deepEqual(inventoryStats(files), { resources: 12, subscriptions: 1, views: 1 });
+  const types = {
+    'resource-types': file(
+      ['subscriptionId', 'resources'],
+      [
+        ['a', '2'],
+        ['A', '1'],
+        ['b', '0'],
+      ],
+    ),
+  };
+  assert.equal(getOverviewData(types).activeSubscriptions, 1);
+  assert.equal(inventoryStats(types).subscriptions, 1);
+});
 
 test('el resumen agrupa por proveedor nativo y excluye la fila ALL de los totales', () => {
   const files = {

@@ -206,14 +206,17 @@ Please report vulnerabilities privately through GitHub security advisories inste
 ### Product website
 
 The static GitHub Pages landing page lives in `site/index.html`. It shares the dashboard's
-colours, locally hosted DM Sans fonts and visual patterns. The Inventory and FinOps previews
-use fictional data only; they do not connect to Azure. The working menu uses the repository seed's
-214 resources and five subscriptions, with subscription filters, name/ID/tag search, pagination and
+colours, locally hosted DM Sans fonts and visual patterns. Inventory, FinOps and
+[Insights](https://danieljsaldana.github.io/goliat-cloud-inventory/#insights) use fictional data without
+connecting to Azure. The latest of the twelve demo snapshots contains 218 resources across three
+of the five listed subscriptions, with subscription filters, name/ID/tag search, pagination and
 resource details. Mobile users choose views with a selector. Categories use the product's own rules.
 Numbered pagination reuses the product's `pageItems` helper, with first/last pages, ellipses and
 compact mobile controls. Menu hover is distinct from selection; keyboard focus stays inside
 each button without overlapping adjacent rows.
 FinOps amounts are a deterministic three-month simulation, not billing data.
+Opening **Insights** loads the history. Compare two dates, inspect `vm-demo-004`, filter savings,
+simulate governance rules and export CSV files. Reload the page to restore the initial rules.
 The **Users** and **Admin** tabs show six synthetic accounts and simulated service status.
 Users can be filtered and role changes confirmed, except for protected or disabled accounts;
 Administration lets visitors save or discard a sample schedule. Changes live in memory only,

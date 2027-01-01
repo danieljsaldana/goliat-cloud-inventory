@@ -2,28 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useAsyncResource } from '@/hooks/useAsyncResource.js';
 import { loadCosts } from '@/features/finops/api/costs.js';
 import { costPeriod } from '@/core/finops/period.js';
-import { estimateSavings, lastClosedMonth } from '@/core/insights/savings.js';
-
-// Synthetic amounts only for snapshots marked as demo-seed by the backend.
-function sampleCosts(data) {
-  const amounts = {
-    128: 48.5,
-    256: 92.15,
-    B1: 126.4,
-    Standard_B2s: 18.72,
-    Standard_D2s_v5: 31.35,
-    Standard_D4s_v5: 49.8,
-  };
-  return {
-    subscriptions: data.subscriptions.map(({ id }) => ({ id, status: 'ready' })),
-    rows: data.opportunities.map((row) => ({
-      subscriptionId: row.subscriptionId,
-      resourceId: row.id,
-      currency: 'EUR',
-      amount: amounts[row.detail] ?? 12.5,
-    })),
-  };
-}
+import { estimateSavings, lastClosedMonth, sampleCosts } from '@/core/insights/savings.js';
 
 export function useSavings(data, enabled, localeTag, selected) {
   const date = data?.runs.find((run) => run.id === data.to)?.date;

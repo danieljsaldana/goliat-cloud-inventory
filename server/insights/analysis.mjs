@@ -1,9 +1,9 @@
 import { DEFAULT_RULES } from '../../src/core/insights/rules.js';
+import { evaluateGovernance } from '../../src/core/insights/governance.js';
+import { changesBetween } from '../../src/core/insights/resources.js';
 import { analysisCache } from './cache.mjs';
-import { evaluateGovernance } from './governance.mjs';
 import { opportunities } from './opportunities.mjs';
 import { readFrame } from './repository.mjs';
-import { changesBetween } from './resources.mjs';
 
 const sites = ['web-apps', 'functions', 'logic-apps'];
 const checks = ['resources', 'storage-accounts', ...sites];

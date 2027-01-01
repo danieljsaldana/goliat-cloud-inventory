@@ -1,4 +1,5 @@
 import { number, records, sumBy } from '../../../table/index.js';
+import { countSubscriptions } from './countSubscriptions.js';
 
 export function getOverviewData(files) {
   const hasResourceData = ['resource-totals', 'resource-types', 'resources'].some((id) =>
@@ -13,7 +14,7 @@ export function getOverviewData(files) {
   const total = totals.length
     ? totals.reduce((s, r) => s + number(r.resources), 0)
     : types.reduce((s, r) => s + number(r.resources), 0);
-  const activeSubscriptions = new Set([...totals, ...types].map((row) => row.subscriptionId)).size;
+  const activeSubscriptions = countSubscriptions(totals.length ? totals : types);
   const coverage = records(files['tag-coverage']);
   const tagged = coverage.reduce((s, r) => s + number(r.withTags), 0);
   const coverageTotal = coverage.reduce((s, r) => s + number(r.resources), 0);

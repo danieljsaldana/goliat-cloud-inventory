@@ -9,41 +9,52 @@ export function createOverview(root) {
   const ring = root.querySelector('.ring');
   const metrics = root.querySelector('.overview-metrics');
   const groups = root.querySelector('.breakdown ul');
-  const state = { selected: 0, language: document.documentElement.lang, records: null };
+  const state = { selected: 0, language: document.documentElement.lang, data: null };
 
   function update() {
-    const { selected, language, records } = state;
-    if (!records) return;
+    const { selected, language, data } = state;
+    if (!data) return;
+    const { resources: records, insights } = data;
     const es = language === 'es';
     const current = tabs[selected].dataset.summary;
     const finops = current === 'finops';
     const tags = current === 'tags';
+    const history = current === 'insights';
     const count = new Intl.NumberFormat(language);
     const money = new Intl.NumberFormat(language, {
       style: 'currency',
       currency: 'EUR',
-      maximumFractionDigits: 1,
-      minimumFractionDigits: 1,
+      maximumFractionDigits: 2,
+      minimumFractionDigits: 2,
     });
     const format = (n) => (finops ? money.format(n / 100) : count.format(n));
     const tagged = records.filter((r) => r.tags && Object.keys(r.tags).length).length;
     const unknown = records.filter((r) => r.tags === null).length;
     const covered =
       records.length && !unknown ? Math.round((100 * tagged) / records.length) + '%' : '—';
-    const entries = tags
-      ? [
+    function breakdown() {
+      if (history)
+        return [
+          [es ? 'Nuevos' : 'Added', insights.counts.added],
+          [es ? 'Modificados' : 'Modified', insights.counts.modified],
+          [es ? 'Ausentes' : 'Missing', insights.counts.removed],
+        ];
+      if (tags)
+        return [
           [es ? 'Con etiquetas' : 'Tagged', tagged],
           [es ? 'Sin etiquetas' : 'Untagged', records.length - tagged - unknown],
           [es ? 'Sin datos' : 'Unknown', unknown],
-        ].filter(([, n]) => n)
-      : sumBy(
-          records.map(({ provider, demoCostCents }) => ({
-            provider,
-            amount: finops ? demoCostCents : 1,
-          })),
-          'provider',
-          'amount',
-        );
+        ].filter(([, n]) => n);
+      return sumBy(
+        records.map(({ provider, demoCostCents }) => ({
+          provider,
+          amount: finops ? demoCostCents : 1,
+        })),
+        'provider',
+        'amount',
+      );
+    }
+    const entries = breakdown();
     const total = entries.reduce((sum, [, n]) => sum + n, 0);
     const segments = entries.slice(0, 4);
     if (entries.length > 4)
@@ -55,8 +66,9 @@ export function createOverview(root) {
         ? ['Recursos', 'Recursos por proveedor']
         : ['Resources', 'Resources by provider'],
       finops: es
-        ? ['Coste de octubre', 'Coste por proveedor']
-        : ['October cost', 'Cost by provider'],
+        ? ['Coste de diciembre', 'Coste por proveedor']
+        : ['December cost', 'Cost by provider'],
+      insights: es ? ['Cambios', 'Últimas dos capturas'] : ['Changes', 'Last two snapshots'],
       tags: es ? ['Cobertura', 'Recursos por etiquetado'] : ['Coverage', 'Resources by tag status'],
     }[current];
     ring.classList.toggle('money', finops);
@@ -92,11 +104,17 @@ export function createOverview(root) {
       slices.length ? 'conic-gradient(' + slices.join(',') + ')' : 'var(--edge)',
     );
     const distinct = (key) => count.format(new Set(records.map((r) => r[key])).size);
-    const counters = [
-      ['layers', distinct('subscriptionId'), es ? 'Suscripciones' : 'Subscriptions'],
-      ['box', distinct('provider'), es ? 'Proveedores' : 'Providers'],
-      ['tag', covered, es ? 'Etiquetados' : 'Tagged'],
-    ];
+    const counters = history
+      ? [
+          ['box', count.format(records.length), es ? 'Recursos' : 'Resources'],
+          ['chart', count.format(insights.opportunities), es ? 'Oportunidades' : 'Opportunities'],
+          ['shield', `${insights.score}/100`, es ? 'Gobernanza' : 'Governance'],
+        ]
+      : [
+          ['layers', distinct('subscriptionId'), es ? 'Suscripciones' : 'Subscriptions'],
+          ['box', distinct('provider'), es ? 'Proveedores' : 'Providers'],
+          ['tag', covered, es ? 'Etiquetados' : 'Tagged'],
+        ];
     metrics.replaceChildren(
       ...counters.map(([symbol, value, title]) => {
         const metric = node('div');
@@ -116,8 +134,8 @@ export function createOverview(root) {
     button.addEventListener('click', () => show(state.selected + (index ? 1 : -1)));
   });
   return {
-    load(resources) {
-      state.records = resources;
+    load(data) {
+      state.data = data;
       update();
       for (const group of root.querySelectorAll(
         '.overview-options,.step-controls,.overview-metrics',

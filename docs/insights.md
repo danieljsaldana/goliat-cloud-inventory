@@ -17,6 +17,8 @@ Cuando hay importes en varias monedas, el selector de moneda aparece en Resumen 
 
 ## Probar la demostración
 
+[Abre la demo interactiva](https://danieljsaldana.github.io/goliat-cloud-inventory/#insights) para explorar doce capturas de ejemplo desde el navegador. En **Ahorro**, busca `vm-demo-004` y pulsa el nombre para ver cuándo se detuvo. En **Reglas**, añade `owner` a las etiquetas obligatorias: la puntuación del conjunto cambia de 93 a 49. Recarga la página para deshacer la simulación.
+
 Tras configurar [PostgreSQL y el acceso demo](../README.es.md#inicio-rápido), ejecuta:
 
 ```bash
@@ -100,6 +102,8 @@ The Function only collects resources for `Enabled` subscriptions. Other states, 
 For real inventories the estimate uses [FinOps](finops.md) `ActualCost` for the preceding closed UTC calendar month. Charges and credits are netted per subscription, resource ID and currency, with a floor of zero. Missing amounts appear as “—” and are excluded. Currencies remain separate. The annual figure is twelve times the monthly estimate. Verify usage, backups and dependencies first; licenses, reservations and storage can continue to incur charges.
 
 ### Setup and rules
+
+[Open the interactive demo](https://danieljsaldana.github.io/goliat-cloud-inventory/#insights) to explore twelve sample snapshots in the browser. Search for `vm-demo-004` in **Savings hub** and select its name to see when it stopped. In **Rules**, add `owner` to the required tags to see the overall score change from 93 to 49. Reload the page to clear the simulation.
 
 After [local setup](../README.md#quick-start), run `npm run db:init`, then `npm run db:seed:history` and `npm run dev`. The seed creates twelve fictional snapshots and preserves an existing basic seed. It refuses production mode and non-demo data. Look up `vm-demo-001` to see its size history. Demo costs are fictional. Signed-in demo users can simulate rules on seeded data in the current tab. Use the same origin as `AUTH_URL`.
 

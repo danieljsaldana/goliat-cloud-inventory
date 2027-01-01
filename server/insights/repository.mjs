@@ -1,6 +1,6 @@
 import { records } from '../../src/core/table/utils/records.js';
 import { SEED_SOURCE } from '../seed/constants.mjs';
-import { resourceIndex } from './resources.mjs';
+import { resourceIndex } from '../../src/core/insights/resources.js';
 
 const HISTORY_LIMIT = 90;
 

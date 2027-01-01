@@ -206,15 +206,19 @@ Comunica las vulnerabilidades de forma privada mediante los avisos de seguridad 
 ### Web del producto
 
 La portada estática para GitHub Pages está en `site/index.html`. Comparte colores, fuentes
-DM Sans alojadas localmente y patrones visuales con el dashboard. Las vistas de Inventario y
-FinOps usan solo datos ficticios; no se conectan a Azure. El menú es navegable y utiliza los
-214 recursos y cinco suscripciones de la semilla del repositorio. Incluye filtros por suscripción,
+DM Sans alojadas localmente y patrones visuales con el dashboard. Inventario, FinOps e
+[Insights](https://danieljsaldana.github.io/goliat-cloud-inventory/#insights) usan datos ficticios
+sin conectarse a Azure. La última de las doce capturas de la demo histórica tiene 218 recursos
+en tres de las cinco suscripciones del catálogo. Incluye filtros por suscripción,
 búsqueda por nombre, ID o etiqueta, paginación y detalle de recursos; en móvil se elige la vista
 desde un selector. Las categorías se calculan con las mismas reglas del producto.
 La paginación numerada reutiliza `pageItems` del producto: incluye primera y última página,
 puntos suspensivos y controles compactos en móvil. El hover no sustituye a la selección
 del menú y el foco de teclado queda dentro del botón, sin invadir las filas vecinas.
 Los importes FinOps son una simulación determinista para tres meses, no datos de facturación.
+Al abrir **Insights** se carga el histórico. Puedes comparar dos fechas, consultar el historial
+de `vm-demo-004`, filtrar el ahorro, simular reglas de gobernanza y exportar CSV. Al recargar
+la página se recuperan las reglas iniciales.
 Las pestañas **Usuarios** y **Admin** muestran un directorio sintético de seis cuentas y el estado
 simulado de los servicios. Se pueden filtrar usuarios y confirmar cambios de rol, salvo en cuentas
 protegidas o deshabilitadas; Administración permite guardar o descartar un horario de ejemplo.

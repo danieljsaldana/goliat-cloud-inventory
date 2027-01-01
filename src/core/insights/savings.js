@@ -7,6 +7,27 @@ export function lastClosedMonth(date) {
 
 const resourceKey = ({ subscriptionId, id }) => `${subscriptionId}:${id}`.toLowerCase();
 
+// Only for the static example and snapshots marked as demo-seed by the backend.
+export function sampleCosts(data) {
+  const amounts = {
+    128: 48.5,
+    256: 92.15,
+    B1: 126.4,
+    Standard_B2s: 18.72,
+    Standard_D2s_v5: 31.35,
+    Standard_D4s_v5: 49.8,
+  };
+  return {
+    subscriptions: data.subscriptions.map(({ id }) => ({ id, status: 'ready' })),
+    rows: data.opportunities.map((row) => ({
+      subscriptionId: row.subscriptionId,
+      resourceId: row.id,
+      currency: 'EUR',
+      amount: amounts[row.detail] ?? 12.5,
+    })),
+  };
+}
+
 // Only net costs in a single currency for matching ARM IDs. No prices are inferred
 // from catalogue SKUs. A credit can offset a charge, but cannot create a saving.
 export function estimateSavings(opportunities, costs, selectedCurrency) {
