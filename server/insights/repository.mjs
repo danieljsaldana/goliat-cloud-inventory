@@ -12,7 +12,8 @@ export async function readCatalog(db) {
        SELECT r.* FROM inventory_heads h JOIN inventory_runs r ON r.id = h.run_id
        WHERE h.provider = 'azure'
      ), recent AS (
-       SELECT r.id, r.generated_at, r.created_at, r.metadata->>'source' AS source, r.id = h.id AS active
+       SELECT r.id, r.generated_at, r.created_at, r.metadata->>'source' AS source, r.id = h.id AS active,
+              r.metadata->'diskOwnershipCollected' = 'true'::jsonb AS ownership_collected
        FROM inventory_runs r CROSS JOIN head h
        WHERE r.provider = h.provider AND r.generated_at <= h.generated_at
          AND r.metadata->>'source' IS NOT DISTINCT FROM h.metadata->>'source'
@@ -26,7 +27,7 @@ export async function readCatalog(db) {
        SELECT *, row_number() OVER (ORDER BY active DESC, generated_at DESC, created_at DESC, id DESC)::int AS position
        FROM recent
      )
-     SELECT r.id, r.generated_at, r.active, r.source, r.position, p.headers, i.payload
+     SELECT r.id, r.generated_at, r.active, r.source, r.ownership_collected, r.position, p.headers, i.payload
      FROM ordered r JOIN inventory_reports p ON p.run_id = r.id AND p.report_id = 'subscriptions'
      JOIN inventory_rows i ON i.run_id = p.run_id AND i.report_id = p.report_id
      ORDER BY r.position, i.row_index`,
@@ -61,6 +62,7 @@ export async function readCatalog(db) {
         id: row.id,
         date: row.generated_at.toISOString(),
         position: row.position,
+        diskOwnershipCollected: row.source === SEED_SOURCE || row.ownership_collected === true,
         scopes: new Map(),
       });
     if (available) result.get(row.id).scopes.set(scope, item.subscriptionId);
@@ -89,6 +91,7 @@ export async function readFrame(db, run, scope, reports) {
     Object.fromEntries(
       rows.map((row) => [row.report_id, { headers: row.headers, rows: row.items ?? [] }]),
     ),
+    { diskOwnershipCollected: run.diskOwnershipCollected },
   );
 }
 
@@ -106,6 +109,13 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
          array_position(ARRAY(SELECT jsonb_array_elements_text(headers)), 'id') - 1 AS col
        FROM inventory_reports
        WHERE run_id = ANY($1::uuid[]) AND headers ? 'id' AND headers->>-1 <> 'id'
+     ), reordered_pools AS MATERIALIZED (
+       SELECT run_id, report_id, headers,
+         array_position(ARRAY(SELECT jsonb_array_elements_text(headers)), 'resourceGroup') - 1 AS group_col,
+         array_position(ARRAY(SELECT jsonb_array_elements_text(headers)), 'cluster') - 1 AS cluster_col
+       FROM inventory_reports
+       WHERE $4::text IS NOT NULL AND run_id = ANY($1::uuid[]) AND report_id = 'aks-node-pools'
+         AND (headers->>2 IS DISTINCT FROM 'resourceGroup' OR headers->>3 IS DISTINCT FROM 'cluster')
      )
      SELECT r.run_id, r.report_id, p.headers, r.payload, r.row_index
      FROM inventory_rows r JOIN inventory_reports p USING (run_id, report_id)
@@ -117,7 +127,16 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
      FROM inventory_rows r JOIN inventory_reports p USING (run_id, report_id)
      WHERE r.run_id = ANY($1::uuid[]) AND r.scope_id = ANY($2::varchar[])
        AND r.report_id = 'aks-node-pools'
+       AND p.headers->>2 = 'resourceGroup' AND p.headers->>3 = 'cluster'
        AND lower(r.payload->>2) = lower($4) AND lower(r.payload->>3) = lower($5)
+     UNION ALL
+     SELECT p.run_id, p.report_id, p.headers, r.payload, r.row_index
+     FROM reordered_pools p CROSS JOIN LATERAL (
+       SELECT payload, row_index FROM inventory_rows
+       WHERE run_id = p.run_id AND report_id = p.report_id AND scope_id = ANY($2::varchar[])
+         AND lower(payload->>p.group_col) = lower($4) AND lower(payload->>p.cluster_col) = lower($5)
+       OFFSET 0
+     ) r
      UNION ALL
      SELECT p.run_id, p.report_id, p.headers, r.payload, r.row_index
      FROM legacy p CROSS JOIN LATERAL (
@@ -144,8 +163,12 @@ export async function readResourceFrames(db, runs, scope, resourceId) {
     reports[row.report_id].rows.push(row.payload);
   }
   const frames = new Map();
-  for (const [id, reports] of files) {
-    const resource = resourceIndex(reports).get(resourceId.toLowerCase());
+  for (const { id, diskOwnershipCollected } of valid) {
+    const reports = files.get(id);
+    if (!reports) continue;
+    const resource = resourceIndex(reports, { diskOwnershipCollected }).get(
+      resourceId.toLowerCase(),
+    );
     if (resource) frames.set(id, resource);
   }
   return frames;

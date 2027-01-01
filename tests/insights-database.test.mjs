@@ -436,6 +436,80 @@ test(
 );
 
 test(
+  'PostgreSQL: la actualización no atribuye propietarios a discos antiguos ni inventa ahorro',
+  integration,
+  async () => {
+    await database(async (pool) => {
+      const {
+        catalog,
+        resources: [vm],
+      } = collectorFixture();
+      const disk = (name, state, managedBy) => ({
+        ...vm,
+        name,
+        id: vm.id.replace('virtualMachines/vm', `disks/${name}`),
+        type: 'Microsoft.Compute/disks',
+        managedBy,
+        properties: { diskState: state, diskSizeGB: 128 },
+      });
+      async function publish(day, mode, owner) {
+        const date = `2026-04-0${day}T08:00:00.000Z`;
+        const resources = [
+          disk('owned', owner === '' ? 'Unattached' : 'Attached', owner),
+          disk('loose', 'Unattached', ''),
+        ];
+        const { snapshot } = buildDocument({
+          catalog,
+          resources,
+          groups: [],
+          diskOwnershipCollected: true,
+        });
+        if (mode === 'legacy-document') delete snapshot.diskOwnershipCollected;
+        const { files, metadata } = normalizeAzureSnapshot(snapshot, date);
+        if (mode === 'legacy-run') delete metadata.diskOwnershipCollected;
+        const { runId } = await saveStorageInventory(
+          files,
+          { ...metadata, source: 'azure-storage' },
+          pool,
+        );
+        return { runId, date, id: resources[0].id };
+      }
+      const first = await publish(1, 'legacy-run');
+      const second = await publish(2, 'legacy-document');
+      const third = await publish(3, 'current', vm.id);
+      const data = await getInsights({}, pool);
+      assert.deepEqual(data.changes, []);
+      assert.deepEqual(
+        data.opportunities.map((row) => row.name),
+        ['loose'],
+      );
+      for (const { runId } of [first, second]) {
+        const old = await getInsights({ to: runId, view: 'savings' }, pool);
+        assert.deepEqual(old.opportunities, []);
+        assert.deepEqual((await getInsights({ from: runId, to: third.runId }, pool)).changes, []);
+      }
+      const last = await publish(4, 'current', '');
+      const detach = await getInsights({}, pool);
+      assert.deepEqual(
+        detach.opportunities.map((row) => row.name),
+        ['owned', 'loose'],
+      );
+      const expected = [
+        { field: 'diskState', before: 'Attached', after: 'Unattached' },
+        { field: 'managedBy', before: vm.id, after: '' },
+      ];
+      assert.deepEqual(detach.changes[0].changes, expected);
+      assert.deepEqual((await getResourceHistory(first.id, pool)).events, [
+        { date: last.date, kind: 'modified', changes: expected },
+        { date: first.date, kind: 'observed', changes: [] },
+      ]);
+      const across = await getInsights({ from: first.runId, to: last.runId }, pool);
+      assert.deepEqual(across.changes[0].changes, [expected[0]]);
+    });
+  },
+);
+
+test(
   'PostgreSQL: índices de historial sobre datos existentes y nuevos, con grupos de nodos de AKS',
   integration,
   async () => {
@@ -450,6 +524,10 @@ test(
       };
       const publish = async (date, legacy) => {
         const { snapshot } = buildDocument({ catalog, resources: [cluster, other], groups: [] });
+        if (legacy) {
+          const pools = snapshot.reports.find(({ id }) => id === 'aks-node-pools');
+          pools.headers.unshift(pools.headers.pop());
+        }
         const { files, metadata } = normalizeAzureSnapshot(snapshot, date);
         if (legacy) {
           for (const file of [files.resources, files.aks]) {
@@ -492,6 +570,16 @@ test(
         ['modified', 'observed'],
       );
       assert.deepEqual(history.events[0].changes, expected);
+      assert.equal((await getResourceHistory(other.id, pool)).events.length, 1);
+      cluster.pools[0].count = 4;
+      await publish('2026-04-04T12:00:00.000Z', true);
+      const changed = [{ pool: 'system', field: 'nodeCount', before: '3', after: '4' }];
+      assert.deepEqual((await getInsights({}, pool)).changes[0].changes, changed);
+      const reordered = await getResourceHistory(cluster.id, pool);
+      assert.deepEqual(
+        reordered.events.map((event) => event.changes),
+        [changed, expected, []],
+      );
       assert.equal((await getResourceHistory(other.id, pool)).events.length, 1);
     });
   },

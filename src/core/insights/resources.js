@@ -78,10 +78,13 @@ function addPools(index, file) {
 
 // Resource Graph emits multiple reports per resource. Only the canonical catalogue
 // determines membership; detail reports enrich it without creating extra resources.
-export function resourceIndex(files) {
+export function resourceIndex(files, { diskOwnershipCollected = true } = {}) {
   const index = new Map();
   if (!files.resources) return index;
-  const { columns, addFields } = layout(files.resources.headers);
+  // An empty legacy managedBy cell meant "not queried". Leave the field
+  // absent so differences only compare ownership when both dates cover it.
+  const omit = diskOwnershipCollected ? [] : ['managedBy'];
+  const { columns, addFields } = layout(files.resources.headers, omit);
   for (const row of files.resources.rows) {
     const id = row[columns.id];
     const subscriptionId = row[columns.subscriptionId];
@@ -107,7 +110,7 @@ export function resourceIndex(files) {
   }
   for (const [report, file] of Object.entries(files)) {
     if (report === 'resources' || !file.headers.includes('id')) continue;
-    const detail = layout(file.headers);
+    const detail = layout(file.headers, omit);
     for (const row of file.rows) {
       const resource = index.get(row[detail.columns.id]?.toLowerCase());
       if (resource) detail.addFields(resource.fields, row);

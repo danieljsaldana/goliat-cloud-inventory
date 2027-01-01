@@ -92,7 +92,7 @@ function select(reportId, resources) {
 }
 
 export function buildDocument(
-  { catalog, resources, groups },
+  { catalog, resources, groups, diskOwnershipCollected = false },
   configuredTagKeys = [],
   generatedAt = new Date().toISOString(),
 ) {
@@ -203,6 +203,6 @@ export function buildDocument(
     schemaVersion: contract.schemaVersion,
     provider: 'azure',
     generatedAt,
-    snapshot: { catalog, tagKeys, reports, totals, tags },
+    snapshot: { catalog, tagKeys, reports, totals, tags, diskOwnershipCollected },
   };
 }

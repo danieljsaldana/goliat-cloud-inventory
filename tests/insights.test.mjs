@@ -4,6 +4,7 @@ import { changesBetween, difference, resourceIndex } from '../src/core/insights/
 import { evaluateGovernance } from '../src/core/insights/governance.js';
 import { analysisCache } from '../server/insights/cache.mjs';
 import { opportunities } from '../server/insights/opportunities.mjs';
+import { getLogger } from '../server/logging/logger.mjs';
 import {
   handleInsights,
   handleResourceHistory,
@@ -286,7 +287,7 @@ test('Ahorro: exige una evidencia de desuso y descarta planes gratuitos, de cons
       { ...resource('vm1'), powerState: 'PowerState/stopped' },
       { ...resource('vm2'), powerState: 'PowerState/deallocated' },
       { ...resource('vm3'), powerState: 'PowerState/stopping' },
-      { ...resource('disk1', disk), diskState: 'Unattached' },
+      { ...resource('disk1', disk), diskState: 'Unattached', managedBy: '' },
       { ...resource('disk2', disk), diskState: 'Unattached', managedBy: 'vm2' },
       resource('disk3', disk),
       { ...linked, ...empty },
@@ -313,6 +314,36 @@ test('Ahorro: exige una evidencia de desuso y descarta planes gratuitos, de cons
       ['plan', 'asp-shared', 'rg-two'],
       ['plan', 'asp-logic', 'rg-one'],
     ],
+  );
+});
+
+test('Ahorro: un disco sin la columna de propietario tiene cobertura desconocida', () => {
+  const resources = table({ ...resource('disk', disk), diskState: 'Unattached' });
+  assert.deepEqual(opportunities(resourceIndex({ resources })), []);
+});
+
+test('Ahorro: reconoce las variantes de pago Premium e Isolated sin incluir planes enlazados', () => {
+  const paid = [
+    'Premium0V3',
+    'PremiumMV3',
+    'PremiumMV4',
+    'PremiumV4',
+    'PremiumContainer',
+    'IsolatedV4',
+    'IsolatedMV4',
+    'premiumv3',
+  ];
+  const plans = [...paid, 'Premium0V4', 'Unknown', 'FlexConsumption', 'Dynamic', 'Free'].flatMap(
+    (skuTier) => {
+      const empty = { ...resource(`empty-${skuTier}`, plan), numberOfSites: '0', skuTier };
+      const used = { ...empty, ...resource(`used-${skuTier}`, plan) };
+      return [empty, used, { ...resource(`app-${skuTier}`, app), appServicePlanId: used.id }];
+    },
+  );
+  const index = resourceIndex({ resources: table(...plans) });
+  assert.deepEqual(
+    opportunities(index).map((row) => row.name),
+    paid.map((tier) => `empty-${tier}`),
   );
 });
 
@@ -478,6 +509,49 @@ test('Insights API: valida las fechas, el ámbito, los ID y los límites de la s
       (await handleInsights(write(body, 'POST', headers), { read, env })).status,
       status,
     );
+});
+
+test('Insights API: separa las cancelaciones del cliente de los errores del servicio', async (context) => {
+  const warn = context.mock.method(getLogger(), 'warn', () => {});
+  const path = `${origin}/api/insights/`;
+  const cancel = async (reason) => {
+    const controller = new AbortController();
+    const request = new Request(path, { signal: controller.signal });
+    const response = await handleInsights(request, {
+      read: async ({ signal }) => {
+        controller.abort(reason);
+        signal.throwIfAborted();
+      },
+    });
+    assert.equal(response.status, 499);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.deepEqual(await response.json(), { error: 'insights_canceled' });
+  };
+  await cancel();
+  await cancel(new Error('navigated away'));
+  const read = context.mock.fn();
+  const aborted = await handleInsights(new Request(path, { signal: AbortSignal.abort() }), {
+    read,
+  });
+  assert.equal(aborted.status, 499);
+  assert.equal(read.mock.callCount(), 0);
+  assert.equal(warn.mock.callCount(), 0);
+  for (const error of [
+    new TypeError('private'),
+    Object.assign(new Error('private'), { code: '08006' }),
+  ]) {
+    const response = await handleInsights(new Request(path), {
+      read: async () => {
+        throw error;
+      },
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'insights_unavailable' });
+    assert.deepEqual(warn.mock.calls.at(-1).arguments[0], {
+      event: 'insights.unavailable',
+      code: error.code || error.name,
+    });
+  }
 });
 
 test('Reglas API: valida la versión y devuelve conflicto ante una edición concurrente', async () => {

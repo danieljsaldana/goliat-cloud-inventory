@@ -152,5 +152,6 @@ export async function collectAzure(arm, config, signal) {
     if (resources.size > 100000)
       throw new Error('Inventario excesivo; reduce el ámbito de recogida.');
   }
-  return { catalog, groups, resources: [...resources.values()] };
+  // Older collectors emitted the managedBy column without projecting it.
+  return { catalog, groups, resources: [...resources.values()], diskOwnershipCollected: true };
 }

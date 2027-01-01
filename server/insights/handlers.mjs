@@ -7,14 +7,20 @@ import { parseRules } from '../../src/core/insights/rules.js';
 const headers = { 'Cache-Control': 'private, no-store' };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-async function respond(operation) {
+async function respond(request, operation) {
   try {
+    request.signal?.throwIfAborted();
     return Response.json(await operation(), { headers });
   } catch (error) {
     if (error instanceof InsightError)
       return Response.json({ error: error.message }, { status: error.status, headers });
+    if (
+      error?.name === 'AbortError' ||
+      (request.signal?.aborted && error === request.signal.reason)
+    )
+      return Response.json({ error: 'insights_canceled' }, { status: 499, headers });
     getLogger().warn(
-      { event: 'insights.unavailable', code: error.code },
+      { event: 'insights.unavailable', code: error?.code || error?.name },
       'Insights no disponible.',
     );
     return Response.json({ error: 'insights_unavailable' }, { status: 503, headers });
@@ -43,7 +49,7 @@ async function readInput(request, env) {
 }
 
 export function handleInsights(request, { read = getInsights, env = process.env } = {}) {
-  return respond(async () => {
+  return respond(request, async () => {
     const params = new URL(request.url).searchParams;
     for (const [key, value] of params) {
       const valid =
@@ -62,7 +68,7 @@ export function handleInsights(request, { read = getInsights, env = process.env 
 }
 
 export function handleResourceHistory(request, { read = getResourceHistory } = {}) {
-  return respond(async () => {
+  return respond(request, async () => {
     const params = new URL(request.url).searchParams;
     const id = params.get('id');
     if (
@@ -78,7 +84,7 @@ export function handleResourceHistory(request, { read = getResourceHistory } = {
 }
 
 export function handleRules(request, { save = storeRules, env = process.env } = {}) {
-  return respond(async () => {
+  return respond(request, async () => {
     const { rules, version } = await readInput(request, env);
     if (!Number.isSafeInteger(version) || version < 0 || version >= 2147483647)
       throw new InsightError('invalid_rules');

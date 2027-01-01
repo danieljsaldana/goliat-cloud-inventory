@@ -1,6 +1,23 @@
 // Consumption plans may have no apps and no fixed charge. Require a known paid tier.
-const paidTier =
-  /^(?:shared|basic|standard|premium(?:v[2-4])?|isolated(?:v2)?|elasticpremium|workflowstandard)$/i;
+const paidTiers = new Set([
+  'shared',
+  'basic',
+  'standard',
+  'premium',
+  'premiumv2',
+  'premium0v3',
+  'premiumv3',
+  'premiummv3',
+  'premiumv4',
+  'premiummv4',
+  'premiumcontainer',
+  'isolated',
+  'isolatedv2',
+  'isolatedv4',
+  'isolatedmv4',
+  'elasticpremium',
+  'workflowstandard',
+]);
 
 // A missing property does not establish that a resource is idle.
 export function opportunities(index) {
@@ -18,7 +35,7 @@ export function opportunities(index) {
     if (
       type === 'microsoft.compute/disks' &&
       fields.get('diskState')?.toLowerCase() === 'unattached' &&
-      !fields.get('managedBy')
+      fields.get('managedBy') === ''
     )
       candidates.push({ ...info, reason: 'disk', detail: fields.get('diskSizeGB') || '' });
     if (
@@ -26,7 +43,7 @@ export function opportunities(index) {
       fields.get('numberOfSites') === '0' &&
       !linkedPlans.has(info.id.toLowerCase()) &&
       !linkedPlans.has(`${info.subscriptionId}/${info.name}`.toLowerCase()) &&
-      paidTier.test(fields.get('skuTier'))
+      paidTiers.has(fields.get('skuTier')?.toLowerCase())
     )
       candidates.push({ ...info, reason: 'plan', detail: fields.get('skuName') || '' });
     if (

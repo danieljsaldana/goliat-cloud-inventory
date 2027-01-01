@@ -45,7 +45,9 @@ Una ausencia significa que el recurso dejó de aparecer en el inventario. La fec
 
 ## Ahorro
 
-Se revisan discos con `diskState=Unattached` sin propietario, App Service Plans de nivel de pago reconocido (incluido `WorkflowStandard`) con `numberOfSites=0` y sin aplicaciones enlazadas, y VM con `PowerState/stopped` que siguen asignadas. Las VM desasignadas quedan excluidas.
+Se revisan discos con `diskState=Unattached` sin propietario, App Service Plans de nivel de pago reconocido (incluidos `WorkflowStandard`, `Premium0V3`, `PremiumMV3` y `PremiumMV4`) con `numberOfSites=0` y sin aplicaciones enlazadas, y VM con `PowerState/stopped` que siguen asignadas. Las VM desasignadas quedan excluidas.
+
+Actualiza también la [Function](azure-function.md): las versiones anteriores dejaban vacía la columna `managedBy`. Si la captura no confirma que se consultó el propietario, el disco queda fuera de las oportunidades de ahorro. Los cambios de propietario requieren dos capturas que incluyan ese dato. El resto de las propiedades se sigue comparando.
 
 Para un inventario real se consulta [FinOps](finops.md) con `ActualCost` del mes natural UTC anterior a la captura. Se suman cargos y créditos antes de impuestos por suscripción, ID ARM y moneda. Los saldos negativos se limitan a cero. Si faltan permisos, no hay coincidencia o el mes queda fuera de los doce meses de FinOps, el importe se muestra como «—» y se excluye del total. Los importes de monedas distintas se presentan por separado.
 
@@ -96,6 +98,8 @@ Schedule `npm run collect:azure` after each [Function](azure-function.md) public
 Insights examines up to 90 complete snapshots from the same feed, storage account, container and blob. History is limited to the active inventory's tenants and subscriptions. Comparisons require coverage at both dates. ARM IDs and tag keys are case-insensitive; tag values keep their original case. A missing resource is an observation at collection time. Snapshots cannot identify the actor or exact time of deletion. Configure database retention separately.
 
 AKS cluster history identifies node pool changes by pool name, including VM size, node count and autoscaling. Network interface, subnet and Private Link service references use case-insensitive ARM IDs.
+
+Upgrade the [Function](azure-function.md) to collect disk ownership. Earlier versions left `managedBy` blank. Insights excludes disks from savings when ownership was not collected and compares ownership only between two snapshots that collected it. Other properties remain comparable. Paid plans include `WorkflowStandard`, `Premium0V3`, `PremiumMV3` and `PremiumMV4`.
 
 The Function only collects resources for `Enabled` subscriptions. Other states, including `Warned` and `PastDue`, indicate missing coverage. They do not generate removals. When coverage resumes, resource history starts a new observation. The chart omits score deltas if the set of subscriptions changes, even when counts match. When a tenant ID is missing, Insights can display the active snapshot but cannot link it to older snapshots.
 

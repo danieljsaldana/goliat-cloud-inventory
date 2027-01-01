@@ -148,6 +148,8 @@ No se suben 73 CSV, un ZIP ni el objeto normalizado `files` del dashboard. El co
 | `snapshot.totals`  | Una fila por suscripción con `subscriptionId`, `resources` y `distinctTypes`; incluir ceros en suscripciones vacías; no añadir una fila `ALL`      |
 | `snapshot.tags`    | Filas agregadas por suscripción, proveedor, tipo y combinación de etiquetas: `subscriptionId`, `resourceProvider`, `type`, `resources`, `tagsJson` |
 
+`snapshot.diskOwnershipCollected` es un booleano opcional del contrato 2. Usa `true` solo si el productor consultó `managedBy` al recoger los discos. Desde la versión 1.1.0, la Function proyecta esa propiedad de Resource Graph. Si el campo falta o es `false`, [Insights](insights.md) trata la propiedad como desconocida, incluso si ya existía una columna vacía en el informe `managed-disks`.
+
 En `snapshot.tags`, `tagsJson` es **una cadena que contiene un objeto JSON serializado**, no un objeto directamente. Los recuentos deben ser números enteros finitos y no negativos; los IDs de las filas deben pertenecer al catálogo. Los totales y las agrupaciones deben ser coherentes con los recursos recogidos.
 
 El [validador actual](../server/modules/azure/normalization/validateDocument.mjs) comprueba estructura, fecha, duplicados e IDs de informes. No comprueba todas las columnas esperadas, relaciones entre suscripciones ni la coherencia de los recuentos. El productor debe añadir estas comprobaciones semánticas: pasar el validador no garantiza que un informe esté bien calculado.

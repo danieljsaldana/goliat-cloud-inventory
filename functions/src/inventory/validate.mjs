@@ -44,7 +44,9 @@ export function validateDocument(document, maxBytes = 64 * 1024 * 1024) {
     'Cabecera del documento inválida.',
   );
   assert(
-    s && ['catalog', 'tagKeys', 'reports', 'totals', 'tags'].every((key) => Array.isArray(s[key])),
+    s &&
+      (s.diskOwnershipCollected === undefined || typeof s.diskOwnershipCollected === 'boolean') &&
+      ['catalog', 'tagKeys', 'reports', 'totals', 'tags'].every((key) => Array.isArray(s[key])),
     'Snapshot inválido.',
   );
   assert(

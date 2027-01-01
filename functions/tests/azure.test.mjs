@@ -93,6 +93,7 @@ test('Resource Graph conserva el propietario ARM del disco en el informe de disc
   };
   const inventory = await collectAzure(arm, { subscriptionIds: [SUBSCRIPTION] });
   const { snapshot } = buildDocument(inventory);
+  assert.equal(snapshot.diskOwnershipCollected, true);
   const [disk] = snapshot.reports.find(({ id }) => id === 'managed-disks').rows;
   assert.equal(disk.managedBy, managedBy);
   assert.equal(disk.diskState, 'Attached');
